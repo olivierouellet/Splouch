@@ -17,6 +17,7 @@ import asyncio
 import http.client
 import json
 import os
+import re
 import ssl
 import subprocess
 import tempfile
@@ -1095,5 +1096,6 @@ def test_the_script_lets_only_a_country_code_through(tmp_path, code, rc):
 
 def test_the_installer_installs_and_grants_the_script():
     src = (Path(network.__file__).parents[2] / "install" / "install.sh").read_text()
-    assert "wifi-country.sh; do" in src
+    loop = re.search(r"for _script in ([^;]+); do", src)
+    assert loop and "wifi-country.sh" in loop.group(1).split()
     assert "$PRIV_DIR/wifi-country.sh *" in src

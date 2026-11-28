@@ -7,7 +7,11 @@
 
    After each upload the page says what the file changed — heats that became
    official, statuses, and times the officials corrected — so the desk can see
-   that what they validated arrived. #}
+   that what they validated arrived.
+
+   A file saved into the Meet Manager drop box (routes/dropbox.py) lands the same
+   way with nobody here: the page asks `/mm_status` every few seconds, and shows
+   what such a file changed as if it had been uploaded. #}
 <!DOCTYPE html>
 <html lang="{{ lang | default('en', true) }}">
 <head>
@@ -79,6 +83,7 @@
         #status { min-height: 1.4em; font-size: 0.95em; }
         #status.ok  { color: var(--color-official); }
         #status.err { color: var(--color-error); }
+        .err-line { color: var(--color-error); font-size: 0.85em; }
 
         #summary ul { list-style: none; }
         #summary li {
@@ -110,6 +115,8 @@
 <div id="progress"><span id="official">{{ official }}</span> / <span id="total">{{ total }}</span></div>
 <div class="muted">{{ t.progress }}</div>
 <div class="muted">{{ t.last_upload }}: <span id="updated">{{ updated_at or t.never }}</span></div>
+<div class="muted">{{ t.dropbox_last }}: <span id="dropbox">{{ (dropbox.at ~ ' — ' ~ dropbox.file) if dropbox else t.never }}</span></div>
+<div id="dropbox-error" class="err-line" role="status">{{ dropbox.error if dropbox and not dropbox.ok else '' }}</div>
 
 <div id="drop">
     <button type="button" id="pick">{{ t.upload }}</button>
@@ -127,6 +134,7 @@
         <li>{{ t.help_2 }}</li>
         <li>{{ t.help_3 }}</li>
     </ol>
+    <p class="muted">{{ t.help_dropbox }}</p>
 </section>
 
 {% if has_meet %}
@@ -208,6 +216,28 @@ function upload(file) {
         .catch(function() { say(T.failed, 'err'); })
         .finally(function() { pick.disabled = false; input.value = ''; });
 }
+
+// A drop box file arrives with nobody at this page: look every few seconds, and
+// show what a new one changed as an upload would.
+var dropboxSeen = {{ ((dropbox.at ~ dropbox.file) if dropbox else '') | tojson }};
+function checkStatus() {
+    fetch('/mm_status').then(function(r) { return r.json(); }).then(function(d) {
+        document.getElementById('official').textContent = d.official;
+        document.getElementById('total').textContent = d.total;
+        document.getElementById('updated').textContent = d.updated_at || T.never;
+        var box = d.dropbox || {};
+        var key = box.at ? box.at + box.file : '';
+        if (key === dropboxSeen) return;
+        dropboxSeen = key;
+        document.getElementById('dropbox').textContent = box.at + ' — ' + box.file;
+        document.getElementById('dropbox-error').textContent = box.ok ? '' : box.error;
+        if (box.ok) {
+            say(T.dropbox_done, 'ok');
+            showSummary(box.summary);
+        }
+    }).catch(function() {});
+}
+setInterval(checkStatus, 5000);
 
 pick.addEventListener('click', function() { input.click(); });
 input.addEventListener('change', function() { upload(input.files && input.files[0]); });

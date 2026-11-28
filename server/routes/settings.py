@@ -1,6 +1,8 @@
 import json
 import os
 import re
+import tempfile
+import threading
 import time
 import traceback
 
@@ -182,14 +184,51 @@ async def route_meet_update_file(request: Request):
 
 
 def _meet_update_file(file):
+    if not file or not file.filename:
+        refusal = _update_refusal()
+        return refusal or {"ok": False, "error": "No file selected."}
+    fd, raw = tempfile.mkstemp(
+        prefix=".update_upload", suffix=extension(file.filename), dir=state.MEET_FOLDER
+    )
+    os.close(fd)
+    save_upload(file, raw)
+    return update_meet_from(raw, file.filename)
+
+
+# One update at a time: an upload on /mm and a file in the Meet Manager drop box
+# (routes/dropbox.py) can land together, and each rewrites the meet file.
+_update_lock = threading.Lock()
+
+
+def _update_refusal():
     if state._test_session is not None:
         return {"ok": False, "error": "A test session is running."}
     if not state._active_meet_file:
         return {"ok": False, "error": "No meet is loaded to update."}
-    if not file or not file.filename:
-        return {"ok": False, "error": "No file selected."}
+    return None
+
+
+def update_meet_from(raw, filename):
+    """Update the loaded meet from the file at *raw*, uploaded or dropped under
+    *filename*. *raw* is gone afterwards, whatever the outcome.
+
+    Returns `{"ok": True, "summary": …}` (`results_summary`) or
+    `{"ok": False, "error": …}`.
+    """
+    try:
+        with _update_lock:
+            return _update_meet_from(raw, filename)
+    finally:
+        if os.path.exists(raw):
+            os.remove(raw)
+
+
+def _update_meet_from(raw, filename):
+    refusal = _update_refusal()
+    if refusal:
+        return refusal
     # A zip is checked as the `.hy3` it holds, so it can update a `.hy3` meet.
-    name = stored_name(file.filename)
+    name = stored_name(filename)
     ext = extension(name)
     active_ext = extension(state._active_meet_file)
     if ext != active_ext:
@@ -199,9 +238,7 @@ def _meet_update_file(file):
         }
 
     tmp = os.path.join(state.MEET_FOLDER, ".update_candidate" + ext)
-    raw = os.path.join(state.MEET_FOLDER, ".update_upload" + extension(file.filename))
-    save_upload(file, raw)
-    error = store(raw, tmp, file.filename)
+    error = store(raw, tmp, filename)
     if error:
         return {"ok": False, "error": f"Could not read that file: {error}."}
     try:

@@ -457,7 +457,7 @@ if [[ "$ROLE" == "server" ]]; then
     # of these bumps install/PROVISION_VERSION, so the panel asks for a reinstall.
     PRIV_DIR="/usr/local/lib/splouch"
     sudo install -d -o root -g root -m 0755 "$PRIV_DIR"
-    for _script in rtc_setup.sh refresh-service.sh mdns-aliases.sh wifi-country.sh; do
+    for _script in rtc_setup.sh refresh-service.sh mdns-aliases.sh wifi-country.sh dropbox.sh; do
         sudo install -o root -g root -m 0755 "$INSTALL_DIR/install/scripts/$_script" "$PRIV_DIR/$_script"
     done
     echo "$INSTALL_DIR" | sudo tee "$PRIV_DIR/INSTALL_DIR" >/dev/null
@@ -474,6 +474,7 @@ $TARGET_USER ALL=(ALL) NOPASSWD: /usr/bin/timedatectl set-ntp true, /usr/bin/tim
 $TARGET_USER ALL=(ALL) NOPASSWD: /usr/bin/apt-get update, /usr/bin/apt-get upgrade -y
 $TARGET_USER ALL=(ALL) NOPASSWD: /usr/bin/nmcli dev wifi rescan, /usr/bin/nmcli radio wifi on, /usr/bin/nmcli radio wifi off, /usr/bin/nmcli connection delete -- *, /usr/bin/nmcli con mod splouch-eth *, /usr/bin/nmcli con add type ethernet ifname eth0 con-name splouch-eth *, /usr/bin/nmcli con up splouch-eth, /usr/bin/nmcli con mod splouch-eth1 *, /usr/bin/nmcli con add type ethernet ifname eth1 con-name splouch-eth1 *, /usr/bin/nmcli con up splouch-eth1
 $TARGET_USER ALL=(ALL) NOPASSWD: $PRIV_DIR/rtc_setup.sh enable, $PRIV_DIR/rtc_setup.sh disable, $PRIV_DIR/rtc_setup.sh status, $PRIV_DIR/refresh-service.sh "", $PRIV_DIR/wifi-country.sh *
+$TARGET_USER ALL=(ALL) NOPASSWD: $PRIV_DIR/dropbox.sh enable, $PRIV_DIR/dropbox.sh disable, $PRIV_DIR/dropbox.sh status
 EOF
     sudo chmod 0440 "$SUDOERS_FILE"
     if sudo visudo -cf "$SUDOERS_FILE" >/dev/null; then
@@ -494,10 +495,64 @@ EOF
 
     section "Data folders"
     as_user mkdir -p "$TARGET_HOME/SplouchData/meet" "$TARGET_HOME/SplouchData/images" \
-        "$TARGET_HOME/SplouchData/icons" "$TARGET_HOME/SplouchData/recorded"
+        "$TARGET_HOME/SplouchData/icons" "$TARGET_HOME/SplouchData/recorded" \
+        "$TARGET_HOME/SplouchData/dropbox"
     # shellcheck disable=SC2088  # printed at the operator, never expanded — ~ is
     # what they see in the admin UI and the docs, so $HOME would read worse.
-    info "~/SplouchData/{meet,images,icons,recorded} created."
+    info "~/SplouchData/{meet,images,icons,recorded,dropbox} created."
+
+    section "Meet Manager drop box (Samba)"
+    # A Windows share, \\<pi>.local\dropbox, that the PC running Splash Meet
+    # Manager saves the meet file into; the server reads each file and deletes it
+    # (server/routes/dropbox.py). Off until Settings → Meet turns it on with a
+    # password, through dropbox.sh. Its one login is `meetmanager`, a system user
+    # with no shell and no home: the share writes as $TARGET_USER, so the server
+    # can delete what lands. No guest access, which Windows 11 refuses anyway;
+    # NetBIOS off, so the name is the mDNS one. ufw already admits the LAN
+    # interfaces and nothing else, so port 445 is closed to the VPN and beyond.
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y samba
+    if ! id meetmanager >/dev/null 2>&1; then
+        sudo useradd --system --no-create-home --shell /usr/sbin/nologin meetmanager
+    fi
+    sudo tee /etc/samba/smb.conf >/dev/null <<SMBEOF
+# Written by Splouch's install.sh — the Meet Manager drop box only. A reinstall
+# rewrites it.
+[global]
+   server role = standalone server
+   workgroup = WORKGROUP
+   server min protocol = SMB2_10
+   map to guest = never
+   restrict anonymous = 2
+   disable netbios = yes
+   smb ports = 445
+   load printers = no
+   printing = bsd
+   printcap name = /dev/null
+   disable spoolss = yes
+   log file = /var/log/samba/log.%m
+   max log size = 200
+
+[dropbox]
+   path = $TARGET_HOME/SplouchData/dropbox
+   valid users = meetmanager
+   force user = $TARGET_USER
+   read only = no
+   browseable = yes
+   create mask = 0644
+   directory mask = 0755
+SMBEOF
+    sudo systemctl disable --now nmbd >/dev/null 2>&1 || true
+    # On across a reinstall exactly when it was on: dropbox.sh gives the account a
+    # Samba password when it turns the share on and deletes it when it turns it
+    # off. A fresh install of the package starts smbd, so this also stops that.
+    if sudo pdbedit -L 2>/dev/null | grep "^meetmanager:" >/dev/null; then
+        sudo systemctl enable smbd >/dev/null 2>&1
+        sudo systemctl restart smbd
+        info "Drop box on (kept from before): \\\\${SERVER_HOSTNAME}.local\\dropbox"
+    else
+        sudo systemctl disable --now smbd >/dev/null 2>&1 || true
+        info "Drop box installed, off — turn it on in Settings → Meet."
+    fi
 
     section "Settings"
     if [[ ! -f "$TARGET_HOME/SplouchData/settings.json" ]]; then

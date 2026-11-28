@@ -58,6 +58,10 @@ TEST_MEET_FOLDER = os.path.join(SCOREBOARD_DIR, "test_meet")
 # `record_console_heat`).
 CONSOLE_TIMES_DIR = os.path.join(SCOREBOARD_DIR, "console_times")
 LOGS_DIR = os.path.join(SCOREBOARD_DIR, "logs")
+# The Meet Manager drop box: the folder the Samba share `dropbox` points at, where
+# the PC running Splash Meet Manager writes the meet file as heats are validated
+# (routes/dropbox.py). Nothing stays in it: each file is read once, then deleted.
+DROPBOX_DIR = os.path.join(SCOREBOARD_DIR, "dropbox")
 THEME_FOLDER = os.path.join(app_dir, "themes")
 CUSTOM_THEME_FOLDER = os.path.join(SCOREBOARD_DIR, "themes")
 CUSTOM_DECODERS_FOLDER = os.path.join(SCOREBOARD_DIR, "console_decoders")
@@ -109,6 +113,7 @@ def _ensure_data_dirs():
         MEET_FOLDER,
         TEST_MEET_FOLDER,
         CONSOLE_TIMES_DIR,
+        DROPBOX_DIR,
         IMAGES_DIR,
         ICONS_DIR,
         PICKER_DIR,

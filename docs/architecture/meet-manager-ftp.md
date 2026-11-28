@@ -1,7 +1,10 @@
 # Meet Manager results by FTP
 
 > **Not built.** It waits on one capture of what Splash Meet Manager (MM) actually writes; see
-> [Decision gate](#decision-gate-when-is-the-lenex-file-written).
+> [Decision gate](#decision-gate-when-is-the-lenex-file-written). The receiving end is
+> built another way: the Samba drop box ([meet-manager-dropbox.md](meet-manager-dropbox.md))
+> takes Live Results' *No automatic upload* folder, so FTP is only needed if a site
+> cannot use a Windows share.
 
 ## Context
 

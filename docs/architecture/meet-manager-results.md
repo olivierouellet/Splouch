@@ -22,7 +22,7 @@ Options considered with the user:
 - External database server: too hard for operators who aren't technical.
 - **Lenex .lxf: chosen.** Public spec, native MM export, and Splouch already parses its start lists.
 
-One .lxf holds both the current start list and the results entered so far. A single upload refreshes reseeded heats, scratches and results. There is no automatic folder pick-up: the upload page is enough.
+One .lxf holds both the current start list and the results entered so far. A single upload refreshes reseeded heats, scratches and results. The upload page came first; a folder that picks the file up on its own followed ([meet-manager-dropbox.md](meet-manager-dropbox.md)).
 
 ## 1. Parser (`server/meet_parsers/lenex_parser.py`)
 

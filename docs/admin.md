@@ -43,6 +43,19 @@ Append `?test` to `/live` to overlay mode buttons (Intro, Running, Results, Next
    included) and upload it on **`/mm`** (Settings → Open → Meet Manager). Official times
    and disqualifications replace the console's times on every Schedule; the heat that is
    swimming is not disturbed. Only the same meet is accepted.
+6. *Or*, skip the browser with the **Meet Manager drop box**:
+   - In **Settings → Meet Setup → Meet Manager drop box**, choose a password and click
+     **Turn on**.
+   - On the PC running Meet Manager, open `\\splouch.local\dropbox` in File Explorer
+     and sign in as `meetmanager` with that password. Tick *Remember my credentials*.
+   - Export the `.lxf` into that folder. The Pi reads it within about ten seconds,
+     with the same checks as an upload on `/mm`, and then deletes it. `/mm` shows each
+     file as it arrives.
+   - Meet Manager's **Live Results** can write there too: choose *No automatic upload*
+     and the shared folder as its local folder, and tick *Splash Lenex file*. The PDFs
+     it writes alongside are deleted.
+   - If the name does not resolve, use the Pi's address from **Settings → Network**:
+     `\\<address>\dropbox`. Turn the share off in the same place after the meet.
 
 > Prefer the command line? See [Manual and CLI reference](#manual-and-cli-reference) for
 > placing meet files directly in `~/SplouchData/meet/`.
@@ -419,6 +432,24 @@ Heat) sur le tableau — utile pour tester sans console branchée.
    ouvrir `http://splouch.local/` dans un navigateur.
 4. Démarrez la console de chronométrage — les temps apparaissent automatiquement au fil des
    séries.
+5. À mesure que les séries sont validées dans Meet Manager, exportez de nouveau la
+   compétition en `.lxf` (résultats compris) et téléversez-la sur **`/mm`**. Les temps
+   officiels et les disqualifications remplacent les temps de la console sur chaque
+   Programme ; la série en cours n'est pas dérangée. Seule la même compétition est acceptée.
+6. *Ou*, passez-vous du navigateur avec le **dépôt Meet Manager** :
+   - Dans **Réglages → Compétition → Dépôt Meet Manager**, choisissez un mot de passe et
+     cliquez sur **Activer**.
+   - Sur le PC de Meet Manager, ouvrez `\\splouch.local\dropbox` dans l'Explorateur de
+     fichiers et connectez-vous en tant que `meetmanager` avec ce mot de passe. Cochez
+     *Mémoriser mes informations d'identification*.
+   - Exportez le `.lxf` dans ce dossier. Le Pi le lit en une dizaine de secondes, avec
+     les mêmes vérifications qu'un envoi sur `/mm`, puis le supprime. `/mm` affiche
+     chaque fichier reçu.
+   - Les **résultats en direct** de Meet Manager peuvent aussi y écrire : choisissez
+     *Pas de téléversement automatique* avec le dossier partagé comme dossier local, et
+     cochez *Fichier Lenex Splash*. Les PDF écrits à côté sont supprimés.
+   - Si le nom ne répond pas, utilisez l'adresse du Pi indiquée dans **Réglages → Réseau** :
+     `\\<adresse>\dropbox`. Désactivez le partage au même endroit après la compétition.
 
 > Vous préférez la ligne de commande ? Voir [Référence manuelle et CLI](#référence-manuelle-et-cli)
 > pour déposer les fichiers de compétition directement dans `~/SplouchData/meet/`.

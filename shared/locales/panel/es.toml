@@ -1086,6 +1086,17 @@ timing_finish_debounce      = "Retardo de confirmación de llegada"
 timing_finish_debounce_help = "Espera tras la llegada de todas las calles, antes de publicar. Instantánea tomada al momento; se anula si la consola sale del estado terminado en este lapso. Más largo = menos llegadas falsas; más corto = resultados antes. Vale para todas las pantallas."
 timing_split_min            = "Parada mínima para una longitud"
 timing_split_min_help       = "Tiempo que el crono de una calle debe estar parado para contar un largo. Más corto: virajes antes, riesgo de falsos. Más largo: ignora falsos, puede perder un toque rápido. Placas en un extremo: cada parada = 2 largos."
+dropbox_title               = "Buzón de Meet Manager"
+dropbox_hint                = "Una carpeta compartida en esta Pi para el PC donde corre Splash Meet Manager. Un archivo de competición guardado en ella actualiza la competición cargada, como una subida en /mm."
+dropbox_password            = "Contraseña para el PC de Meet Manager"
+dropbox_turn_on             = "Activar"
+dropbox_change              = "Cambiar la contraseña"
+dropbox_turn_off            = "Desactivar"
+js_dropbox_on               = "Activado. En el PC, abra {share} e inicie sesión como {user}."
+js_dropbox_off              = "Desactivado."
+js_dropbox_unavailable      = "No instalado en esta Pi. Ejecute Reinstalar para añadirlo."
+js_dropbox_last_ok          = "Último archivo: {file} a las {at}, competición actualizada."
+js_dropbox_last_err         = "Último archivo: {file} a las {at}: {error}"
 
 [chrome]
 # Panel furniture both operator pages draw: the sidebar, its toggle, and the
@@ -1142,6 +1153,9 @@ help_title    = "Desde Meet Manager"
 help_1        = "Valide las series en Meet Manager."
 help_2        = "Exporte la competición como archivo Lenex (.lxf), con los resultados."
 help_3        = "Súbalo aquí. Repita cuando se validen más series."
+dropbox_last  = "Último recibido por el buzón"
+dropbox_done  = "Archivo de competición recibido por el buzón."
+help_dropbox  = "Con el buzón activado (Ajustes → Competición), guarde el archivo en la carpeta compartida de la Pi: se lee en pocos segundos."
 
 [help]
 # /ayuda — ver en.toml.

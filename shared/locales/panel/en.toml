@@ -1096,6 +1096,17 @@ timing_finish_debounce      = "Finish confirmation delay"
 timing_finish_debounce_help = "Wait after console reports all lanes finished, before publishing results. Snapshot taken at once; cancelled if console leaves finished state in this window. Higher = fewer false finishes; lower = faster results. Applies to every screen."
 timing_split_min            = "Minimum split stop"
 timing_split_min_help       = "Time a lane's clock must stay stopped to count a length. Shorter: turns counted sooner, risks blips. Longer: ignores blips, may miss quick touch. One-end touchpads: each stop = 2 lengths."
+dropbox_title               = "Meet Manager drop box"
+dropbox_hint                = "A shared folder on this Pi for the PC running Splash Meet Manager. A meet file saved into it updates the loaded meet, like an upload on /mm."
+dropbox_password            = "Password for Meet Manager's PC"
+dropbox_turn_on             = "Turn on"
+dropbox_change              = "Change password"
+dropbox_turn_off            = "Turn off"
+js_dropbox_on               = "On. On the PC, open {share} and sign in as {user}."
+js_dropbox_off              = "Off."
+js_dropbox_unavailable      = "Not installed on this Pi. Run Reinstall to add it."
+js_dropbox_last_ok          = "Last file: {file} at {at}, meet updated."
+js_dropbox_last_err         = "Last file: {file} at {at}: {error}"
 
 [chrome]
 # Panel furniture both operator pages draw: the sidebar, its toggle, and the
@@ -1158,6 +1169,9 @@ help_title    = "From Meet Manager"
 help_1        = "Validate the heats in Meet Manager."
 help_2        = "Export the meet as a Lenex file (.lxf), results included."
 help_3        = "Upload it here. Do it again whenever more heats are validated."
+dropbox_last  = "Last from the drop box"
+dropbox_done  = "Meet file received from the drop box."
+help_dropbox  = "With the drop box on (Settings → Meet Setup), save the file into the Pi's shared folder instead: it is read within a few seconds."
 
 [help]
 # /help (/aide in French, /ayuda in Spanish) — the pages this Pi serves, with

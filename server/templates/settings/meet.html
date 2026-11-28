@@ -88,6 +88,23 @@
                     </form>
                     {% endif %}
                 </div></div>
+            {# The Meet Manager drop box (routes/dropbox.py): a Samba share the PC
+               running Meet Manager saves the meet file into. Its state comes from
+               /dropbox_status, since only the Pi's Samba knows it. #}
+            <div class="card mt-3" id="dropbox-card"><div class="card-body">
+                <label class="form-label mb-1" for="dropbox-password">{{ t.dropbox_title }}</label>
+                <div class="form-text mt-0 mb-2">{{ t.dropbox_hint }}</div>
+                <div id="dropbox-state" class="small mb-2" role="status">{{ t.js_checking }}</div>
+                <div id="dropbox-controls" style="display:none;">
+                    <div class="d-flex flex-wrap align-items-center gap-1">
+                        <input id="dropbox-password" type="password" class="form-control form-control-sm" style="width:auto; min-width:16em;" autocomplete="new-password" minlength="8" maxlength="64" placeholder="{{ t.dropbox_password }}">
+                        <button type="button" id="dropbox-on" class="btn btn-secondary btn-sm flex-shrink-0" onclick="dropboxOn()" data-on="{{ t.dropbox_turn_on }}" data-change="{{ t.dropbox_change }}">{{ t.dropbox_turn_on }}</button>
+                        <button type="button" id="dropbox-off" class="btn btn-outline-danger btn-sm flex-shrink-0" onclick="dropboxOff()" style="display:none;">{{ t.dropbox_turn_off }}</button>
+                    </div>
+                    <div id="dropbox-msg" class="small mt-1" role="alert"></div>
+                </div>
+                <div id="dropbox-last" class="small text-body-secondary mt-2"></div>
+            </div></div>
             <div class="card mt-3"><div class="card-body">
                 <form id="pool_setup_form" action="/settings" method="POST">
                     <input type="hidden" name="pool_setup_submit" value="1">

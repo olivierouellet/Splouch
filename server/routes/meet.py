@@ -15,6 +15,7 @@ from meet_data import (
     send_event_info,
 )
 from meet_parsers.meet_file import meet_files
+from routes.dropbox import last_received
 from web import client_strings, redirect, render, require_login, require_role
 
 router = APIRouter(tags=["Meet"])
@@ -138,15 +139,29 @@ def route_schedule(request: Request):
     )
 
 
+def _mm_progress():
+    """Heats official out of heats with swimmers, and when the meet file was last
+    updated (`HH:MM:SS`, "" if not since it was loaded)."""
+    heats = build_heats()
+    swum = [h for h in heats if any(lane["name"] for lane in h["lanes"])]
+    updated = state._meet_file_updated_at
+    return {
+        "official": sum(1 for h in swum if h["official"]),
+        "total": len(swum),
+        "updated_at": time.strftime("%H:%M:%S", time.localtime(updated))
+        if updated
+        else "",
+    }
+
+
 @router.get("/mm", dependencies=[Depends(require_role("mm"))])
 def route_mm(request: Request):
     """Where the person running Meet Manager re-uploads the meet file as heats are
     validated (docs/architecture/meet-manager-results.md). The upload itself is
-    `/meet_update_file`, which refuses another meet and keeps the live heat.
+    `/meet_update_file`, which refuses another meet and keeps the live heat. A
+    file saved into the drop box (routes/dropbox.py) lands the same way; the page
+    asks `/mm_status` to see it arrive.
     """
-    heats = build_heats()
-    swum = [h for h in heats if any(lane["name"] for lane in h["lanes"])]
-    updated = state._meet_file_updated_at
     return render(
         request,
         "mm.html",
@@ -154,11 +169,8 @@ def route_mm(request: Request):
         meet_name=(
             state.meet.meet_info.get("name") or state.settings.get("meet_title") or ""
         ),
-        official=sum(1 for h in swum if h["official"]),
-        total=len(swum),
-        updated_at=time.strftime("%H:%M:%S", time.localtime(updated))
-        if updated
-        else "",
+        **_mm_progress(),
+        dropbox=last_received(),
         theme_colors={
             **state.DEFAULT_THEME_COLORS,
             **state.settings.get("theme_colors", {}),
@@ -169,6 +181,13 @@ def route_mm(request: Request):
         },
         t=state.mm_strings(),
     )
+
+
+@router.get("/mm_status", dependencies=[Depends(require_role("mm"))])
+def route_mm_status(request: Request):
+    """What `/mm` shows, for the page to refresh itself while a drop box file may
+    arrive."""
+    return {**_mm_progress(), "dropbox": last_received()}
 
 
 @router.get("/hytek_preview")

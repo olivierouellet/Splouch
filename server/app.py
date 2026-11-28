@@ -28,6 +28,7 @@ from routes.displays import (
     send_view,
     unregister_display,
 )
+from routes.dropbox import router as dropbox_router
 from routes.help import router as help_router
 from routes.i18n import router as i18n_router
 from routes.meet import router as meet_router
@@ -108,6 +109,7 @@ async def lifespan(app: FastAPI):
     state.install_log_capture()
     import relay
     from console_decoders import load_custom_decoders
+    from routes import dropbox
     from routes.network import start_watch
     from routes.settings import _load_meet_file
 
@@ -118,6 +120,9 @@ async def lifespan(app: FastAPI):
     hardware.start()
     _register_locale_aliases()
     await asyncio.to_thread(_reload_last_meet, _load_meet_file)
+    # After the meet is back: a file dropped while the server was down is read
+    # against it, not refused for want of one.
+    dropbox.start()
     _watchdog = asyncio.create_task(_meet_live_watchdog())
     try:
         yield
@@ -173,6 +178,7 @@ app.include_router(network_router)
 app.include_router(appearance_router)
 app.include_router(displays_router)
 app.include_router(qr_router)
+app.include_router(dropbox_router)
 
 
 @app.exception_handler(NotAuthenticated)

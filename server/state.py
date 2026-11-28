@@ -647,6 +647,9 @@ _active_meet_uid: str = ""  # meet_uid() of the currently loaded meet
 # time.time() of the last same-meet file update (`/meet_update_file`), shown on
 # `/mm`; 0 when the file has not been updated since boot.
 _meet_file_updated_at: float = 0.0
+# The last file the Meet Manager drop box read (routes/dropbox.py): `at`, `file`,
+# `ok`, and `error` or `summary`; empty until one arrives.
+_dropbox_last: dict = {}
 _os_update_in_progress: bool = False
 _update_log_lines = []
 _update_log_done: bool | None = None

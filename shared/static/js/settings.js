@@ -211,6 +211,75 @@ function updateMeetFile(input) {
     input.value = '';
 }
 
+// ── Meet Manager drop box ─────────────────────────────────────────────────
+// The Samba share Meet Manager's PC saves the meet file into (routes/dropbox.py).
+// Only the Pi's Samba knows whether it is on, so the card asks.
+function _fill(text, values) {
+    return String(text).replace(/\{(\w+)\}/g, function (m, k) {
+        return values[k] == null ? m : values[k];
+    });
+}
+function _dropboxShow(d) {
+    var state = document.getElementById('dropbox-state');
+    var on = document.getElementById('dropbox-on');
+    document.getElementById('dropbox-controls').style.display = d.available ? '' : 'none';
+    _statusColor(state, d.on ? 'ok' : 'muted');
+    state.textContent = !d.available
+        ? T.js_dropbox_unavailable
+        : d.on
+          ? _fill(T.js_dropbox_on, d)
+          : T.js_dropbox_off;
+    on.textContent = d.on ? on.getAttribute('data-change') : on.getAttribute('data-on');
+    document.getElementById('dropbox-off').style.display = d.on ? '' : 'none';
+    var last = d.last || {};
+    document.getElementById('dropbox-last').textContent = last.at
+        ? _fill(last.ok ? T.js_dropbox_last_ok : T.js_dropbox_last_err, last)
+        : '';
+}
+function dropboxStatus() {
+    if (!document.getElementById('dropbox-card')) return;
+    fetch('/dropbox_status')
+        .then(function (r) {
+            return r.json();
+        })
+        .then(_dropboxShow)
+        .catch(function () {});
+}
+function _dropboxSend(url, body) {
+    var msg = document.getElementById('dropbox-msg');
+    _statusColor(msg, 'muted');
+    msg.textContent = T.js_checking;
+    fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body || {}),
+    })
+        .then(function (r) {
+            return r.json();
+        })
+        .then(function (d) {
+            if (d.error || d.detail) {
+                _statusColor(msg, 'err');
+                msg.textContent = d.error || T.js_update_failed;
+                return;
+            }
+            msg.textContent = '';
+            document.getElementById('dropbox-password').value = '';
+            _dropboxShow(d);
+        })
+        .catch(function () {
+            _statusColor(msg, 'err');
+            msg.textContent = T.js_update_failed;
+        });
+}
+function dropboxOn() {
+    _dropboxSend('/dropbox_on', { password: document.getElementById('dropbox-password').value });
+}
+function dropboxOff() {
+    _dropboxSend('/dropbox_off');
+}
+document.addEventListener('DOMContentLoaded', dropboxStatus);
+
 // ── Status colours ─────────────────────────────────────────────────────────
 // Toggle Bootstrap's semantic (theme-aware) text colours instead of inline hex,
 // so "OK" greens / errors stay legible in BS5 dark mode.
