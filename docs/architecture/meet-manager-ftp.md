@@ -58,8 +58,9 @@ Keep the folder as a test fixture.
 
 - `pyftpdlib`, in the server process: pure Python, MIT. Add it to `pyproject.toml` and to the licence table
   in `docs/development.md`.
-- **Off by default.** Turned on in Settings, with one user whose password is set there too. No anonymous
-  login.
+- **Off by default.** Turned on in Settings, with one fixed user, `meetmanager` like the drop box's, whose
+  password is set there too. No anonymous login. The Settings card shows the username, the Pi's address
+  and the port to enter in MM, so the operator never has to guess them.
 - Chrooted to `~/SplouchData/ftp/`, write-only for that user, with a size cap per file.
 - Port 21 and a small passive range. The `ufw` rules in `install.sh` already admit everything on the LAN
   interfaces, so no firewall change is needed. Plain FTP on the venue LAN only, never through the cloud
