@@ -712,11 +712,15 @@ def _handle_packet(buf):
     state._last_packet_at = time.monotonic()
 
     hex_str = ""
-    if state._record_handle or state._debug_serial:
+    # Read once: /test_record_stop may detach and close it between two reads.
+    handle = state._record_handle
+    if handle or state._debug_serial:
         hex_str = " ".join([f"{int(c):02X}" for c in buf])
         log_line = f"[{time.time():f}] " + hex_str + "\n"
-        if state._record_handle and not state._record_raw:
-            state._record_handle.write(log_line)
+        if handle and not state._record_raw:
+            # Closed under us by /test_record_stop: the recording is over.
+            with contextlib.suppress(ValueError):
+                handle.write(log_line)
 
     try:
         # Run any queued commands (adjust_splits / next_heat / board-reset) here,
@@ -817,9 +821,11 @@ def _record_raw_byte(c):
     if handle is None or not state._record_raw:
         return
     n = state._record_raw_count
-    if n:
-        handle.write("\n" if n % 16 == 0 else " ")
-    handle.write(f"{c:02x}")
+    # ValueError: closed under us by /test_record_stop, so the recording is over.
+    with contextlib.suppress(ValueError):
+        if n:
+            handle.write("\n" if n % 16 == 0 else " ")
+        handle.write(f"{c:02x}")
     state._record_raw_count = n + 1
 
 
@@ -834,7 +840,8 @@ def _record_raw_boundary():
     handle = state._record_handle
     if handle is None or not state._record_raw or not state._record_raw_count:
         return
-    handle.write("\n\n")
+    with contextlib.suppress(ValueError):  # closed by /test_record_stop
+        handle.write("\n\n")
     state._record_raw_count = 0
 
 
@@ -950,6 +957,19 @@ def _run_manual(my_gen):
     _set_serial_status("idle", "")
 
 
+def _crashed(e):
+    """Log the traceback of a read-loop error that is not the link's own.
+
+    A port or socket error (`OSError`, which `SerialException` is) is the cable or
+    the network and says enough in one line. Anything else is a bug — a decoder's
+    `is_packet_start`, say — and the read loops retry it like a dropped link rather
+    than let the worker thread die: nothing would start another while the kiosk
+    stays connected, and the board would stay frozen on the last packet.
+    """
+    if not isinstance(e, OSError):
+        traceback.print_exception(e)
+
+
 def _run_live_serial(my_gen):
     """Read from the configured serial port until superseded, retrying on error."""
     port = state.settings["serial_port"]
@@ -1000,9 +1020,13 @@ def _run_live_serial(my_gen):
                         _tick()
                         time.sleep(0.01)
 
-        except (serial.SerialException, OSError) as e:
+        except Exception as e:
             # ── Error: wait 5 s then retry unless the worker was stopped ──────
-            err = str(e)
+            # Anything, not only the port's own errors: nothing restarts a worker
+            # that dies here while the kiosk stays connected, so the board would
+            # freeze for the rest of the meet (see `_crashed`).
+            err = str(e) or type(e).__name__
+            _crashed(e)
             print(f"Serial port error: {err}")
             _set_serial_status("error", err)
             for _ in range(50):
@@ -1058,8 +1082,9 @@ def _run_live_tcp(my_gen):
                             buf = []
                         _drain_cmds()
                         _tick()
-        except OSError as e:
+        except Exception as e:  # anything: see `_run_live_serial`
             err = str(e) or type(e).__name__
+            _crashed(e)
             print(f"Console connection error: {err}")
             _set_serial_status("error", err)
             for _ in range(50):
@@ -1177,8 +1202,9 @@ def _run_live_udp(my_gen):
                             or _eth_listen_addresses(iface) != addrs
                         ):
                             break  # other port, or readdressed: rebind
-        except OSError as e:
+        except Exception as e:  # anything: see `_run_live_serial`
             err = str(e) or type(e).__name__
+            _crashed(e)
             print(f"Console UDP error: {err}")
             _set_serial_status("error", err)
             for _ in range(50):

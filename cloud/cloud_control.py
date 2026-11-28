@@ -2060,7 +2060,7 @@ def _admin_action(form, request):
         t = _load_cloud_strings(request)
         creds = _load_creds()
         me = user or creds["user"]
-        owner = hmac.compare_digest(me, creds["user"])
+        owner = cloud_auth.same_text(me, creds["user"])
         new_user = _form_text(form, "new_user") if owner else ""
         new_pw1 = form.get("new_password", "")
         new_pw2 = form.get("new_password2", "")

@@ -643,7 +643,9 @@ async def route_follows_import(meet_id: str, request: Request):
     by `NODE_SECRET`, which only the control plane and the nodes hold."""
     secret = os.environ.get("NODE_SECRET", "")
     given = request.headers.get("authorization", "")
-    if not secret or not hmac.compare_digest(given, f"Bearer {secret}"):
+    if not secret or not hmac.compare_digest(
+        given.encode(), f"Bearer {secret}".encode()
+    ):
         raise HTTPException(404)
     if not cloud_node.valid_meet_id(meet_id):
         raise HTTPException(404)

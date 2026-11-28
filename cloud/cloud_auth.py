@@ -449,13 +449,20 @@ def restore_users(users):
             )
 
 
+def same_text(a, b):
+    """`a == b` in constant time, for any text. `hmac.compare_digest` on two `str`
+    raises TypeError when either holds a non-ASCII character, so a user named José
+    could never sign in — and an owner renamed so locked everyone out."""
+    return hmac.compare_digest(str(a).encode(), str(b).encode())
+
+
 def verify_user(name, password):
     """The tabs *name* may open when *password* is theirs, else None. One PBKDF2
     whichever way it goes, so the time taken does not say whether a name exists."""
     creds = load_creds()
     # compare_digest on the username too: `!=` returns on the first differing
     # character, which given enough attempts reveals it.
-    if hmac.compare_digest(name, creds["user"]):
+    if same_text(name, creds["user"]):
         stored, salt, roles = creds["password_hash"], creds["salt"], CLOUD_ROLES
     else:
         row = _user_row(name)
@@ -464,7 +471,7 @@ def verify_user(name, password):
         else:
             stored, salt, roles = row["password_hash"], row["salt"], row["roles"]
     pw_hash, _ = hash_password(password, salt)
-    if roles is None or not hmac.compare_digest(pw_hash, stored):
+    if roles is None or not same_text(pw_hash, stored):
         return None
     return expand_roles(roles)
 

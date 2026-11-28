@@ -74,6 +74,19 @@ def test_each_user_opens_only_their_tabs(accounts, user, pw, tabs):
     assert _status(accounts.require_role(None), user, pw) == 200
 
 
+def test_a_name_with_an_accent_signs_in(accounts):
+    # `hmac.compare_digest` on two str raises for non-ASCII: José got a 500, and
+    # an owner renamed so made every sign-in fail, everyone else's included.
+    accounts.add_user("José", "j-pw", ["meets"])
+    assert _status(accounts.require_role("meets"), "José", "j-pw") == 200
+    assert _status(accounts.require_role(None), "José", "wrong") == 401
+    creds = accounts.load_creds()
+    accounts.save_creds({**creds, "user": "Zoë"})
+    assert accounts.verify_user("Zoë", "owner-pw") is not None
+    assert accounts.verify_user("meetdesk", "m-pw") == {"meets"}
+    assert _status(accounts.require_role(None), "Zoë", "wrong") == 401
+
+
 def test_a_wrong_password_or_unknown_name_is_refused(accounts):
     assert _status(accounts.require_role(None), "meetdesk", "owner-pw") == 401
     assert _status(accounts.require_role(None), "nobody", "owner-pw") == 401
