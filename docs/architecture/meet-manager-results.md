@@ -19,7 +19,8 @@ Options considered with the user:
 
 - MM's HTTP/JSON server: not designed for third-party queries.
 - Secondary FTP live results: one event at a time.
-- External database server: too hard for operators who aren't technical.
+- External database server: too hard for operators who aren't technical. Reopened for sites that
+  already run one ([meet-manager-database.md](meet-manager-database.md)).
 - **Lenex .lxf: chosen.** Public spec, native MM export, and Splouch already parses its start lists.
 
 One .lxf holds both the current start list and the results entered so far. A single upload refreshes reseeded heats, scratches and results. The upload page came first; a folder that picks the file up on its own followed ([meet-manager-dropbox.md](meet-manager-dropbox.md)).

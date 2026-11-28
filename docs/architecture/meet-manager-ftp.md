@@ -4,7 +4,8 @@
 > [Decision gate](#decision-gate-when-is-the-lenex-file-written). The receiving end is
 > built another way: the Samba drop box ([meet-manager-dropbox.md](meet-manager-dropbox.md))
 > takes Live Results' *No automatic upload* folder, so FTP is only needed if a site
-> cannot use a Windows share.
+> cannot use a Windows share. Reading MM's database server
+> ([meet-manager-database.md](meet-manager-database.md)) would replace it altogether.
 
 ## Context
 
