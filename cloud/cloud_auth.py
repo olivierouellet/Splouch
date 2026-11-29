@@ -340,11 +340,6 @@ def _admin_note_failure(ip):
                 del _admin_fails[k]
 
 
-def _admin_note_success(ip):
-    with _admin_fails_lock:
-        _admin_fails.pop(ip, None)
-
-
 # ── Other admin users ──────────────────────────────────────────────────────────
 # `admin` is everything, users and the infrastructure tabs included, and implies
 # the rest; the others are one tab each.
@@ -456,22 +451,78 @@ def same_text(a, b):
     return hmac.compare_digest(str(a).encode(), str(b).encode())
 
 
+def _owner_login():
+    """The owner's `user`, `password_hash` and `salt`, without the settings.
+
+    What every signed-in request needs, and only that: `load_creds` also reads
+    every setting, the Appearance tab's images among them. Falls back to it when
+    there is no owner yet, which is where the first one is seeded.
+    """
+    with cloud_db.conn() as c:
+        row = c.execute(
+            "SELECT username, password_hash, salt FROM admin WHERE id = 1"
+        ).fetchone()
+    if row is None:
+        return load_creds()
+    return {
+        "user": row["username"],
+        "password_hash": row["password_hash"],
+        "salt": row["salt"],
+    }
+
+
+# Passwords already checked against a stored hash, so each request after the first
+# skips the PBKDF2: a browser sends Basic credentials with every request, and the
+# panel's polling made that 100k rounds each. Keyed by an HMAC of the stored hash,
+# salt and password under a key that exists only in this process, so the cache
+# holds no password and no hash of one an attacker could test offline; a changed
+# password changes the stored hash, so the old entry simply stops matching.
+# Roles are not cached: they are read with the hash on every request.
+_VERIFIED_TTL = 5 * 60
+_VERIFIED_MAX = 256
+_verified: dict[bytes, float] = {}  # tag -> monotonic expiry
+_verified_lock = threading.Lock()
+_verified_key = secrets.token_bytes(32)
+
+
+def _password_matches(password, salt, stored):
+    tag = hmac.new(
+        _verified_key, f"{salt}\0{stored}\0{password}".encode(), hashlib.sha256
+    ).digest()
+    now = time.monotonic()
+    with _verified_lock:
+        if _verified.get(tag, 0.0) > now:
+            return True
+    pw_hash, _ = hash_password(password, salt)
+    if not same_text(pw_hash, stored):
+        return False
+    with _verified_lock:
+        if len(_verified) >= _VERIFIED_MAX:
+            for k in [k for k, exp in _verified.items() if exp <= now]:
+                del _verified[k]
+            if len(_verified) >= _VERIFIED_MAX:
+                _verified.clear()
+        _verified[tag] = now + _VERIFIED_TTL
+    return True
+
+
 def verify_user(name, password):
     """The tabs *name* may open when *password* is theirs, else None. One PBKDF2
-    whichever way it goes, so the time taken does not say whether a name exists."""
-    creds = load_creds()
+    whichever way it goes, so the time taken does not say whether a name exists —
+    unless these credentials were verified in the last few minutes
+    (`_password_matches`), which only their holder can know."""
+    owner = _owner_login()
     # compare_digest on the username too: `!=` returns on the first differing
     # character, which given enough attempts reveals it.
-    if same_text(name, creds["user"]):
-        stored, salt, roles = creds["password_hash"], creds["salt"], CLOUD_ROLES
+    if same_text(name, owner["user"]):
+        stored, salt, roles = owner["password_hash"], owner["salt"], CLOUD_ROLES
     else:
         row = _user_row(name)
         if row is None:
             stored, salt, roles = "", "0" * 32, None
         else:
             stored, salt, roles = row["password_hash"], row["salt"], row["roles"]
-    pw_hash, _ = hash_password(password, salt)
-    if roles is None or not same_text(pw_hash, stored):
+    if not _password_matches(password, salt, stored) or roles is None:
         return None
     return expand_roles(roles)
 
@@ -531,13 +582,18 @@ def _guard(request: Request, role):
         )
     who = authenticate(request)
     if who is None:
-        _admin_note_failure(ip)
+        # Only a guess counts. A browser's first request carries no credentials —
+        # it waits for this 401 to ask for them — and is not one.
+        if request.headers.get("Authorization", ""):
+            _admin_note_failure(ip)
         raise HTTPException(
             status_code=401,
             detail="Authentication required",
             headers={"WWW-Authenticate": 'Basic realm="Splouch Admin"'},
         )
-    _admin_note_success(ip)
+    # Not cleared on success: anyone with an account of their own could then sign
+    # in between guesses at another's password and never meet the limit. Ten wrong
+    # passwords in a window are more than an operator ever types.
     # A test's stand-in request may have no `state`; a real one always does.
     if hasattr(request, "state"):
         request.state.admin_user, request.state.admin_roles = who

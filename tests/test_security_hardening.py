@@ -652,6 +652,89 @@ def test_the_admin_panel_locks_out_a_password_guesser(monkeypatch, tmp_path, pg)
     assert status("correct-horse", ip="198.51.100.4") == 200  # per-address
 
 
+def _cloud_admin(monkeypatch, tmp_path):
+    import base64
+
+    sys.path.insert(0, os.path.join(REPO, "cloud"))
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("ADMIN_USER", "admin")
+    monkeypatch.setenv("ADMIN_PASSWORD", "correct-horse")
+    from fastapi import HTTPException
+
+    import cloud_auth
+
+    monkeypatch.setattr(cloud_auth, "_admin_fails", {})
+    monkeypatch.setattr(cloud_auth, "_verified", {})
+
+    class Req:
+        method = "GET"
+
+        def __init__(self, user, pw):
+            self.headers = {}
+            if user is not None:
+                tok = base64.b64encode(f"{user}:{pw}".encode()).decode()
+                self.headers["Authorization"] = "Basic " + tok
+            self.client = type("C", (), {"host": "203.0.113.9"})()
+
+    def status(user, pw=""):
+        try:
+            cloud_auth.require_role(None)(cast(Request, Req(user, pw)))
+            return 200
+        except HTTPException as e:
+            return e.status_code
+
+    return cloud_auth, status
+
+
+def test_signing_in_as_yourself_does_not_reset_the_guess_count(
+    monkeypatch, tmp_path, pg
+):
+    """Cleared on every success, the count let anyone with an account of their own
+    sign in between guesses at the owner's password and never meet the limit."""
+    cloud_auth, status = _cloud_admin(monkeypatch, tmp_path)
+    cloud_auth.load_creds()  # seeds the owner
+    cloud_auth.add_user("meetdesk", "m-pw", ["meets"])
+    for _ in range(cloud_auth._ADMIN_FAIL_MAX):
+        assert status("admin", "guess") == 401
+        assert status("meetdesk", "m-pw") in (200, 429)
+    assert status("admin", "correct-horse") == 429
+
+
+def test_a_request_without_credentials_is_not_a_guess(monkeypatch, tmp_path, pg):
+    """A browser's first request carries none: it waits for the 401 to ask."""
+    cloud_auth, status = _cloud_admin(monkeypatch, tmp_path)
+    for _ in range(cloud_auth._ADMIN_FAIL_MAX + 5):
+        assert status(None) == 401
+    assert status("admin", "correct-horse") == 200
+
+
+def test_a_signed_in_request_skips_the_hash_after_the_first(monkeypatch, tmp_path, pg):
+    """A browser sends Basic credentials with every request, and each ran 100k
+    rounds of PBKDF2. A changed password must still lock out the old one at once."""
+    cloud_auth, status = _cloud_admin(monkeypatch, tmp_path)
+    cloud_auth.load_creds()
+    real = cloud_auth.hash_password
+    hashed = []
+
+    def counting(password, salt=None):
+        hashed.append(password)
+        return real(password, salt)
+
+    monkeypatch.setattr(cloud_auth, "hash_password", counting)
+    for _ in range(5):
+        assert status("admin", "correct-horse") == 200
+    assert hashed == ["correct-horse"]
+    assert status("admin", "wrong") == 401  # a wrong one is hashed every time
+    assert status("admin", "wrong") == 401
+    assert hashed.count("wrong") == 2
+
+    creds = cloud_auth.load_creds()
+    pw_hash, salt = real("new-horse")
+    cloud_auth.save_creds({**creds, "password_hash": pw_hash, "salt": salt})
+    assert status("admin", "correct-horse") == 401
+    assert status("admin", "new-horse") == 200
+
+
 def test_a_cross_site_post_to_the_admin_panel_is_refused(monkeypatch, tmp_path, pg):
     """Basic credentials ride a cross-site form POST, so any page the admin visited
     could switch analytics on in their name or delete a retained meet. A plain link
