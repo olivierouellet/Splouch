@@ -401,6 +401,21 @@ ensure_uv() {
     info "uv $(uv --version)"
 }
 
+# ── SD card writes ─────────────────────────────────────────────────────────────
+# Both Pis run from an SD card, and every write wears it. The app keeps its own
+# writes to what must survive a power cut; this trims the OS's. rsyslog, where an
+# image still has it, copies every journal line into /var/log/syslog, messages and
+# user.log a second time. The journal keeps it all (journalctl, Settings → Logs).
+limit_sd_writes() {
+    section "SD card writes"
+    if systemctl is-enabled --quiet rsyslog 2>/dev/null; then
+        sudo systemctl disable --now rsyslog
+        info "rsyslog disabled — logs are kept once, in the journal (journalctl)"
+    else
+        info "No rsyslog — logs are kept once, in the journal"
+    fi
+}
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # SERVER (Pi #1)
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -742,6 +757,8 @@ WALLEOF
     else
         warn "raspi-config not found — enable VNC manually via: sudo raspi-config → Interface Options → VNC"
     fi
+
+    limit_sd_writes
 
     section "Firewall"
     sudo ufw --force enable
@@ -1119,6 +1136,8 @@ WALLEOF
     else
         warn "raspi-config not found — enable VNC manually via: sudo raspi-config → Interface Options → VNC"
     fi
+
+    limit_sd_writes
 
     section "Firewall"
     sudo ufw --force enable

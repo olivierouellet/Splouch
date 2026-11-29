@@ -53,7 +53,7 @@ After=network.target
 [Service]
 User=$RUN_USER
 WorkingDirectory=$INSTALL_DIR/server
-ExecStart=$UVICORN_BIN app:app --host 0.0.0.0 --port 5000
+ExecStart=$UVICORN_BIN app:app --host 0.0.0.0 --port 5000 --no-access-log
 Restart=always
 RestartSec=5
 
