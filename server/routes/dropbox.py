@@ -9,7 +9,9 @@ heat untouched), so official results reach the Schedule with nobody at a browser
 Samba says nothing when a file is complete, so a file is taken once its size and
 modification time have held still across two looks, `POLL_SECONDS` apart. A zip
 that still does not open then is kept and looked at again when it changes: a copy
-that stalled for a few seconds is not thrown away half-written.
+that stalled for a few seconds is not thrown away half-written. It goes once a
+newer meet file is read, or once it has held still for `STALLED_SECONDS`: by then
+the copy is not coming back.
 
 Nothing stays in the folder. Each meet file is deleted once read, whatever came of
 it, and so is everything else Meet Manager writes there (its PDFs, the live index):
@@ -58,9 +60,16 @@ PASSWORD = re.compile(r"[\x21-\x7e](?:[\x20-\x7e]{6,62})[\x21-\x7e]")
 
 # path → (size, mtime_ns) at the previous look.
 _seen: dict[str, tuple[int, int]] = {}
-# path → (size, mtime_ns) of a meet file that did not open: left alone until it
-# changes.
-_unreadable: dict[str, tuple[int, int]] = {}
+# A meet file that did not open and has not changed since. Longer than any copy
+# that pauses and then finishes; short enough that a broken one does not sit there
+# all meet day.
+STALLED_SECONDS = 10 * 60
+
+# path → ((size, mtime_ns), when it was found not to open, on `_clock`) of a meet
+# file that did not open: left alone until it changes, a newer one is read, or it
+# has held still for `STALLED_SECONDS`.
+_unreadable: dict[str, tuple[tuple[int, int], float]] = {}
+_clock = time.monotonic
 
 
 def _scan(folder):
@@ -86,6 +95,13 @@ def _remove(path):
         os.remove(path)
 
 
+def _forget(path):
+    """Delete a meet file that never opened, and stop tracking it."""
+    _remove(path)
+    _unreadable.pop(path, None)
+    _seen.pop(path, None)
+
+
 def _opens(path):
     """Is *path* a whole zip? A `.lxf` is one; a `.hy3` or `.csv` is not."""
     if extension(path) not in (".lxf", ZIP):
@@ -102,12 +118,15 @@ def poll_once(folder=None):
     settled. Returns what it did, for the log and the tests."""
     folder = folder or paths.DROPBOX_DIR
     now = _scan(folder)
+    for path, (sig, since) in list(_unreadable.items()):
+        if now.get(path) != sig:
+            del _unreadable[path]  # gone, or changed: looked at afresh
+        elif _clock() - since >= STALLED_SECONDS:
+            _forget(path)  # a copy that stalled this long is not coming back
+            del now[path]
     settled = {p: sig for p, sig in now.items() if _seen.get(p) == sig}
     _seen.clear()
     _seen.update(now)
-    for path in list(_unreadable):
-        if path not in now or now[path] != _unreadable[path]:
-            del _unreadable[path]
 
     meets = []
     for path, (size, _mtime) in settled.items():
@@ -127,9 +146,13 @@ def poll_once(folder=None):
     for path in meets:
         _remove(path)
     if not _opens(newest):
-        _unreadable[newest] = settled[newest]
+        _unreadable[newest] = (settled[newest], _clock())
         _record(newest, {"ok": False, "error": "The file is not a whole .lxf yet."})
         return state._dropbox_last
+    # A broken copy older than this one will never be wanted now.
+    for path, (sig, _since) in list(_unreadable.items()):
+        if sig[1] <= settled[newest][1]:
+            _forget(path)
     try:
         out = update_meet_from(newest, os.path.basename(newest))
     except Exception as e:

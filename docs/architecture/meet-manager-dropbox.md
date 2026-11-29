@@ -47,7 +47,9 @@ A daemon thread started at boot, after the last meet is reloaded, looks at the f
 - **Settled files only.** Samba gives no "file complete" event. A file is taken once its
   size and modification time are the same across two looks.
 - **Zip check.** A settled `.lxf` that does not open as a whole zip is kept, and is looked at
-  again only when it changes, so a copy that stalled is not thrown away half-written.
+  again only when it changes, so a copy that stalled is not thrown away half-written. It is
+  deleted once a newer meet file is read, or once it has held still for 10 minutes
+  (`STALLED_SECONDS`).
 - **Newest wins.** Each file is the whole meet, so only the newest settled meet file is
   read; older ones are deleted unread.
 - **Same checks as an upload.** It is read through `update_meet_from`

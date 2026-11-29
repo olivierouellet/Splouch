@@ -7,7 +7,8 @@ folder alone:
 
 * a file is read only once it has held still across two looks;
 * the same checks as an upload apply: another meet is refused, the live heat kept;
-* a zip that does not open yet is kept and retried when it changes;
+* a zip that does not open yet is kept and retried when it changes, and goes once
+  a newer file is read or it has held still for `STALLED_SECONDS`;
 * nothing stays: PDFs and older copies go, and so does every file read;
 * a test session makes the file wait rather than lose it.
 
@@ -124,6 +125,35 @@ def test_a_broken_zip_is_retried_once_it_is_whole(box):
     dropbox.poll_once()
     assert dropbox.poll_once()["ok"] is True
     assert not path.exists()
+
+
+def test_a_broken_zip_goes_once_it_has_held_still_too_long(box, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(dropbox, "_clock", lambda: now[0])
+    path = box / "Meet.lxf"
+    path.write_bytes(_lxf(SPLASH).getvalue()[:-40])
+    dropbox.poll_once()
+    dropbox.poll_once()
+    now[0] += dropbox.STALLED_SECONDS - 1
+    dropbox.poll_once()
+    assert path.exists()
+    now[0] += 1
+    dropbox.poll_once()
+    assert not path.exists()
+    assert dropbox._unreadable == {}
+
+
+def test_a_broken_zip_goes_once_a_newer_file_is_read(box):
+    broken, new = box / "broken.lxf", box / "new.lxf"
+    broken.write_bytes(_lxf(SPLASH).getvalue()[:-40])
+    os.utime(broken, ns=(1_000_000_000, 1_000_000_000))
+    dropbox.poll_once()
+    assert dropbox.poll_once()["ok"] is False
+    new.write_bytes(_lxf(SPLASH).getvalue())
+    os.utime(new, ns=(2_000_000_000, 2_000_000_000))
+    dropbox.poll_once()
+    assert dropbox.poll_once()["file"] == "new.lxf"
+    assert os.listdir(box) == []
 
 
 def test_what_is_not_a_meet_file_is_removed(box):
