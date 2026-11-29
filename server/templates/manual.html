@@ -523,6 +523,11 @@
     sock.on('connect',    function () { document.body.classList.remove('offline'); });
     sock.on('disconnect', function () { document.body.classList.add('offline'); });
     sock.on('reload',     function () { location.reload(); });
+    sock.on('not_allowed', function () {
+        // The session ended (signed out, password changed): sign in again and come
+        // back here, rather than leave buttons that do nothing (docs/api.md §2).
+        location.assign('/login?next=' + encodeURIComponent(location.pathname));
+    });
 
     /* A meet loaded or swapped while this page was open — the running order below is
        now the wrong meet's. Same response the Schedule page gives. */

@@ -38,6 +38,10 @@ OPTIONS = {
 # How long Identify keeps the TV's clock green.
 IDENTIFY_SECONDS = 10
 NAME_MAX = 40
+# How many TVs nobody has named, and that are not connected, settings.json keeps.
+# `register` is unauthenticated LAN input, so without a cap a script sending fresh
+# UUIDs grew the file without end. A named TV, or a connected one, is never dropped.
+UNNAMED_MAX = 20
 
 
 def available_views() -> list[str]:
@@ -126,6 +130,7 @@ def register_display(ws, client: dict, payload: dict) -> str | None:
     entry = displays.get(device_id)
     hostname = client.get("hostname", "")
     if entry is None:
+        _drop_unnamed(displays, keep=UNNAMED_MAX - 1)
         entry = displays[device_id] = {"name": "", "hostname": hostname, "view": "live"}
         changed = True
     else:
@@ -139,6 +144,18 @@ def register_display(ws, client: dict, payload: dict) -> str | None:
     if changed:
         state.save_settings()
     return device_id
+
+
+def _drop_unnamed(displays: dict, keep: int) -> None:
+    """Forget the oldest unnamed, unconnected TVs until *keep* are left. Oldest is
+    first registered: settings.json keeps the order it was written in."""
+    idle = [
+        device_id
+        for device_id, entry in displays.items()
+        if not (entry or {}).get("name") and device_id not in state._display_sockets
+    ]
+    for device_id in idle[: max(0, len(idle) - keep)]:
+        del displays[device_id]
 
 
 def unregister_display(ws, client: dict) -> None:

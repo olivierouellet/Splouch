@@ -14,7 +14,7 @@ the bottom of the sidebar → **Change password**.
 | --- | --- |
 | `/` | Redirects to `/live` |
 | `/live` | The scoreboard (lane count from Meet Setup settings) — the reference display, and what the Qt board mirrors |
-| `/operator` | Operator control view |
+| `/operator` | Operator control view: lap counts, overlay, columns (login with the **Operator** page required) |
 | `/manual` | Manual heat control — set the current event and heat by hand ([guide](consoles/manual.md)) (login with the **Manual** page required) |
 | `/mobile` | Mobile shell — three-tab view (Scoreboard, Results, Schedule) |
 | `/results` | Results after each heat |
@@ -25,7 +25,7 @@ the bottom of the sidebar → **Change password**.
 | `/login` | Sign in to the pages that need it |
 | `/help` | Every page above, with who may open it — `/aide` in French, `/ayuda` in Spanish |
 
-Append `?test` to `/live` to overlay mode buttons (Intro, Running, Results, Next Heat) on the board — useful for testing without a live console.
+Append `?test` to `/live` to overlay mode buttons (Intro, Running, Results, Next Heat) on the board — useful for testing without a live console. Next Heat works only in a browser signed in with the **Manual** page.
 
 ---
 
@@ -89,7 +89,7 @@ times, which need a console. Full guide: [manual.md](consoles/manual.md).
 | **Hardware** | SoC temperature with its last hour (min/max), under-voltage and throttling now and since boot, CPU frequency, memory, disk. Sampled in memory only, never written to the SD card |
 | **Cloud** | Cloud relay URL and key; per-meet picker appearance (title, image, home icon, location) |
 | **Power** | Restart the app service, reboot, or shut down the Pi — press-and-hold to confirm |
-| **Users** | Add people with their own login, each allowed only some pages: **Settings** (this panel, and every page), **Console** (`/console`), **Manual** (`/manual`), **Meet Manager** (`/mm`). Changing someone's password or pages, or deleting them, signs them out |
+| **Users** | Add people with their own login, each allowed only some pages: **Settings** (this panel, and every page), **Console** (`/console`), **Manual** (`/manual`), **Operator** (`/operator`), **Meet Manager** (`/mm`). The commands `/manual` and `/operator` send are checked against the same pages, so changing someone's password or pages, or deleting them, signs them out and stops their buttons at once. `/operator` needed no login before this release: whoever runs it needs an account with the **Operator** page |
 | **Account** | Change your own password, and the owner's username (via the sidebar account menu) |
 
 > In the sidebar, **Appearance / Theme / TVs** live under the **Displays** group, **Appearance /
@@ -405,7 +405,7 @@ passe**.
 | --- | --- |
 | `/` | Redirige vers `/live` |
 | `/live` | Le tableau (nombre de couloirs selon les réglages de Compétition) — l'affichage de référence, que le tableau Qt reproduit |
-| `/operator` | Vue de contrôle de l'opérateur |
+| `/operator` | Vue de contrôle de l'opérateur : longueurs, superposition, colonnes (connexion avec la page **Opérateur** requise) |
 | `/manual` | Contrôle manuel des séries — choisir l'épreuve et la série en cours à la main ([guide](consoles/manual.md)) (connexion avec la page **Manuel** requise) |
 | `/mobile` | Coquille mobile — trois onglets (Tableau, Résultats, Programme) |
 | `/results` | Résultats après chaque série |
@@ -417,7 +417,8 @@ passe**.
 | `/aide` | Toutes les pages ci-dessus, avec qui peut les ouvrir — `/help` en anglais, `/ayuda` en espagnol |
 
 Ajoutez `?test` à `/live` pour superposer des boutons de mode (Intro, Running, Results, Next
-Heat) sur le tableau — utile pour tester sans console branchée.
+Heat) sur le tableau — utile pour tester sans console branchée. Next Heat ne fonctionne que dans un
+navigateur connecté avec la page **Manuel**.
 
 ---
 
@@ -482,7 +483,7 @@ la série et chaque nageur — tout sauf les temps, qui exigent une console. Gui
 | **Matériel** | Température du SoC et sa dernière heure (min/max), sous-tension et bridage maintenant et depuis le démarrage, fréquence CPU, mémoire, disque. Échantillonné en mémoire seulement, jamais écrit sur la carte SD |
 | **Nuage** | URL et clé du relais cloud ; apparence de la compétition dans le sélecteur (titre, image, icône, lieu) |
 | **Alimentation** | Redémarrer le service, redémarrer ou éteindre le Pi — maintenir appuyé pour confirmer |
-| **Utilisateurs** | Ajouter des personnes avec leur propre connexion, chacune limitée à certaines pages : **Paramètres** (ce panneau, et toutes les pages), **Console** (`/console`), **Manuel** (`/manual`), **Meet Manager** (`/mm`). Changer le mot de passe ou les pages de quelqu'un, ou le supprimer, le déconnecte |
+| **Utilisateurs** | Ajouter des personnes avec leur propre connexion, chacune limitée à certaines pages : **Paramètres** (ce panneau, et toutes les pages), **Console** (`/console`), **Manuel** (`/manual`), **Opérateur** (`/operator`), **Meet Manager** (`/mm`). Les commandes qu'envoient `/manual` et `/operator` sont vérifiées selon ces mêmes pages : changer le mot de passe ou les pages de quelqu'un, ou le supprimer, le déconnecte et arrête aussitôt ses boutons. `/operator` ne demandait aucune connexion avant cette version : la personne qui l'utilise a besoin d'un compte avec la page **Opérateur** |
 | **Compte** | Changer votre propre mot de passe, et l'identifiant du propriétaire (depuis le menu utilisateur de la barre latérale) |
 
 > Dans la barre latérale, **Affichage / Thème** sont regroupés sous **Tableau**, et **Test /

@@ -44,6 +44,7 @@ from web import (
     NotAllowed,
     NotAuthenticated,
     credentials_stamp,
+    has_role,
     local_host,
     render,
     require_login,
@@ -301,6 +302,7 @@ _ROLE_PAGES = (
     ("admin", "/settings"),
     ("mm", "/mm"),
     ("manual", "/manual"),
+    ("operator", "/operator"),
     ("console", "/console"),
 )
 
@@ -413,12 +415,41 @@ def _ints(*values):
         return None
 
 
+# The role each command on `/ws/scoreboard` needs (docs/api.md §2). The channel
+# stays open to every LAN client, since the boards and phones read it, but driving
+# it takes a signed-in user with the page that sends the command: `/manual` the
+# heat, `/operator` the lap counts and what the boards show. Checked on every
+# command, not once at connect, so a sign-out or a password change ends it at
+# once. Anything not listed (`register`, `update_log`, `ping`) is open.
+_COMMAND_ROLES = {
+    "next_heat": "manual",
+    "prev_heat": "manual",
+    "goto_heat": "manual",
+    "clear_heat": "manual",
+    "adjust_splits": "operator",
+    "set_columns": "operator",
+    "set_overlay": "operator",
+}
+
+
+def _command_allowed(ws, ev, d) -> bool:
+    role = _COMMAND_ROLES.get(ev)
+    if role is None:
+        return True
+    # The Qt kiosk hides the overlay itself when a race starts, and says so, so
+    # every other client agrees with it. It has no session; taking the overlay
+    # *down* is the one command that cannot be turned against the boards.
+    if ev == "set_overlay" and d.get("active") is False:
+        return True
+    return has_role(ws.session, role)
+
+
 @app.websocket("/ws/scoreboard")
 async def ws_scoreboard(ws: WebSocket):
-    # Deliberately open to the LAN (this channel carries `next_heat` and friends
-    # from the ungated /operator and /manual pages), but "the LAN" has to mean the
-    # LAN: without an origin check, any web page a phone at the meet happens to open
-    # could drive the board from the far side of the internet.
+    # Open to the LAN, since every board and phone reads it; its commands are not
+    # (`_command_allowed`). "The LAN" has to mean the LAN: without an origin check,
+    # any web page a phone at the meet happens to open would get the read side, and
+    # a signed-in operator's browser the commands, from the far side of the internet.
     if not await ws_guard(ws):
         return
     await bus.manager.connect(ws, "/scoreboard")
@@ -444,6 +475,11 @@ async def ws_scoreboard(ws: WebSocket):
     try:
         while True:
             ev, d = _frame(await ws.receive_json())
+            if not _command_allowed(ws, ev, d):
+                # Said, not swallowed: the page sends its operator to sign in again
+                # rather than leave a button that does nothing mid-heat.
+                await bus.manager.send(ws, "not_allowed", {"command": ev})
+                continue
             if ev == "register":
                 # A native display identifying itself (docs/api.md §2). Browser
                 # tabs never send this, so `role` is what tells the two apart in

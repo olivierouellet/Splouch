@@ -264,6 +264,11 @@ updateWallClock();
 setInterval(updateWallClock, 1000);
 
 var sock = splouchSocket('/ws/scoreboard');
+sock.on('not_allowed', function () {
+    // The session ended (signed out, password changed): sign in again and come
+    // back here, rather than leave buttons that do nothing (docs/api.md §2).
+    location.assign('/login?next=' + encodeURIComponent(location.pathname));
+});
 
 sock.on('update_scoreboard', function(d) {
     if ('running_time' in d) {

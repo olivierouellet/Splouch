@@ -28,7 +28,7 @@ PAGES = (
     ("displays", "/full_schedule", None),
     ("displays", "/next_heats", None),
     ("displays", "/meet", None),
-    ("operator", "/operator", None),
+    ("operator", "/operator", "operator"),
     ("operator", "/manual", "manual"),
     ("operator", "/console", "console"),
     ("operator", "/mm", "mm"),

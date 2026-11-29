@@ -47,8 +47,8 @@ def _allowed(session, role):
 @pytest.mark.parametrize(
     "user, pages",
     [
-        ("score", {"admin", "console", "manual", "mm"}),
-        ("ref", {"admin", "console", "manual", "mm"}),
+        ("score", {"admin", "console", "manual", "operator", "mm"}),
+        ("ref", {"admin", "console", "manual", "operator", "mm"}),
         ("timer", {"console"}),
         ("mm", {"mm"}),
     ],
@@ -77,6 +77,9 @@ def test_the_console_and_mm_pages_name_their_role():
 
     assert "console" in roles(scoreboard_routes.router, "/console")
     assert "manual" in roles(scoreboard_routes.router, "/manual")
+    # Open before the Operator page existed; its commands are gated too
+    # (test_scoreboard_socket_frames).
+    assert "operator" in roles(scoreboard_routes.router, "/operator")
     assert "mm" in roles(meet_routes.router, "/mm")
     upload = next(
         r

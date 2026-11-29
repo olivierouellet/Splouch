@@ -124,7 +124,7 @@ def route_results(request: Request):
     )
 
 
-@router.get("/operator")
+@router.get("/operator", dependencies=[Depends(require_role("operator"))])
 def route_operator(request: Request):
     # The ± buttons move the count by whatever one observation is worth in this pool,
     # so they agree with what the console (or the Gen6's inference) would have added
@@ -146,10 +146,9 @@ def route_manual(request: Request):
     drops off the Wi-Fi between heats. The socket then carries only what is genuinely
     live: which heat is on now, and the operator's three commands.
 
-    Gated to users with the Manual page (docs/admin.md, Users). That keeps the
-    page off a passer-by's phone, not the commands: `/ws/scoreboard` still accepts
-    `next_heat` from any client on the LAN, and authing the whole channel is a
-    larger change than this page.
+    Gated to users with the Manual page (docs/admin.md, Users), and so are the
+    commands it sends: `/ws/scoreboard` checks each one against the session
+    (`app._command_allowed`).
     """
     heats = build_heats()
     ev, ht = state._decoder.last_event_sent

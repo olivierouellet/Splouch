@@ -354,3 +354,22 @@ def test_the_tv_times_it_itself(qt_app):
         assert not app.window.identifying and not app._identify_timer.isActive()
     finally:
         app.link.stop()
+
+
+def test_unnamed_tvs_that_left_are_capped(server):
+    """`register` is unauthenticated: a script sending fresh UUIDs grew
+    settings.json without end. A named TV, or a connected one, always stays."""
+    import uuid
+
+    named, _ = _connect(ID_A)
+    state.settings["displays"][ID_A]["name"] = "Pool end"
+    _disconnect(named)
+    live, _ = _connect(ID_B)  # stays connected
+    for _ in range(displays.UNNAMED_MAX + 10):
+        ws, _ = _connect(str(uuid.uuid4()))
+        _disconnect(ws)
+    kept = state.settings["displays"]
+    assert ID_A in kept and ID_B in kept
+    # Neither the named ID_A nor the connected ID_B counts toward the cap.
+    assert len([d for d in kept if d not in (ID_A, ID_B)]) == displays.UNNAMED_MAX
+    assert live in state._display_sockets[ID_B]

@@ -930,7 +930,7 @@ def migrate_password():
 # each allowed only some pages. `admin` is the Settings panel and everything
 # behind it, and implies the others.
 
-ROLES = ("admin", "console", "manual", "mm")
+ROLES = ("admin", "console", "manual", "operator", "mm")
 
 # Hashed once, for an unknown name: a miss costs one PBKDF2 like a hit does, so
 # the time a failed sign-in takes does not say whether the name exists.

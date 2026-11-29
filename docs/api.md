@@ -139,6 +139,23 @@ is allowed to reach it is a real session as far as the cloud is concerned.
 | `goto_heat` | `{ "event": int, "heat": int }` | make that event/heat current; ignored unless the loaded meet contains it (§2.3) |
 | `clear_heat` | `{}` | take the meet off the boards — back to the blank header a cold boot shows (§2.3) |
 
+**Who may send them.** The channel is open to every client on the LAN, since that is
+how the boards and phones read it. The commands that drive it are not: each is checked,
+when it arrives, against the session the handshake carried, so a sign-out or a password
+change stops them at once.
+
+| commands | need a signed-in user with |
+| --- | --- |
+| `next_heat`, `prev_heat`, `goto_heat`, `clear_heat` | the **Manual** page (`/manual`) |
+| `adjust_splits`, `set_columns`, `set_overlay` | the **Operator** page (`/operator`) |
+| `register`, `update_log`, `ping`, and `set_overlay {"active": false}` | nothing |
+
+**Settings** implies both. `set_overlay {"active": false}` is open because the Qt
+display takes the overlay down itself when a race starts, and has no session. A refused
+command has no effect and is answered on this socket with `not_allowed {"command": "<event>"}`;
+`/operator` and `/manual` then send their user to sign in. Native clients send none of
+the gated commands.
+
 **`register`** is optional but expected of native clients. Browser tabs never send
 it, so `role` is what tells the two apart in Settings → Network. `version` is
 `git describe --tags --always --dirty` from the client's own checkout, and `dirty`
@@ -151,7 +168,8 @@ treat the frame as untrusted LAN input.
 (`scoreboard/identity.py`). The server keys a TV's settings by it — Settings →
 Displays → TVs — because hostnames repeat across Pis flashed from one image. One
 that is not a UUID is ignored, and the client is then listed under Network but not
-under TVs. Two connections with one ID are a cloned SD card, and flagged as such.
+under TVs. At most 20 TVs that nobody has named and that are not connected are kept
+(`UNNAMED_MAX`); a new one drops the oldest of them. Two connections with one ID are a cloned SD card, and flagged as such.
 
 **`display_view`** is the view Settings → Displays → TVs has this TV on, sent in
 reply to `register` and by `POST /display_view`. **Live** is this channel's board;
