@@ -1019,6 +1019,52 @@ def test_the_pi_login_locks_out_a_password_guesser(monkeypatch):
     assert attempt("correct-horse") == 303
 
 
+def test_parallel_guesses_get_no_more_than_the_limit(monkeypatch):
+    """The password hash runs off the event loop, so guesses can now overlap: each
+    has to be counted before it waits on the hash, or a burst of them all pass the
+    lock before the first is counted."""
+    import asyncio
+    import threading
+    import time
+
+    import app as pi_app
+    import state
+
+    monkeypatch.setattr(pi_app, "_login_fails", {})
+    loop_thread = []
+
+    def slow_check(user, pw):
+        loop_thread.append(threading.current_thread() is threading.main_thread())
+        time.sleep(0.05)  # PBKDF2 on a Pi
+        return False
+
+    monkeypatch.setattr(state, "check_user", slow_check)
+
+    def request():
+        return Request(
+            {
+                "type": "http",
+                "method": "POST",
+                "path": "/login",
+                "query_string": b"",
+                "headers": [(b"host", b"splouch.local")],
+                "client": ("10.10.10.51", 50000),
+                "session": {},
+                "app": pi_app.app,
+            }
+        )
+
+    async def burst():
+        return await asyncio.gather(
+            *(pi_app.route_login(request(), "admin", "guess") for _ in range(30))
+        )
+
+    codes = [r.status_code for r in asyncio.run(burst())]
+    assert codes.count(401) == pi_app._LOGIN_FAIL_MAX
+    assert codes.count(429) == 30 - pi_app._LOGIN_FAIL_MAX
+    assert loop_thread and not any(loop_thread), "the hash ran on the event loop"
+
+
 # ── A saved theme is valid TOML whatever it is called ─────────────────────────
 
 

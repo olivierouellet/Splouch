@@ -14,6 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
 import bus
@@ -362,7 +363,13 @@ async def route_login(
     # differ, which over enough tries measures out the password one character at a
     # time. Both halves are evaluated so the timing does not leak the username
     # either; the password is checked against its hash (state.check_password).
-    if username and state.check_user(username, password):
+    # Off the event loop: PBKDF2 at 100k rounds takes a Pi a noticeable fraction of
+    # a second, and every board and phone socket would stall for each attempt.
+    # Counted as a failure *before* the hash, while still on the loop: counted
+    # after, a burst of parallel guesses would all pass `_login_locked` before the
+    # first of them was counted, and get the threadpool's worth past the limit.
+    _login_failed(ip)
+    if username and await run_in_threadpool(state.check_user, username, password):
         _login_fails.pop(ip, None)
         request.session["user"] = username
         request.session["cred"] = credentials_stamp(username)
@@ -370,7 +377,6 @@ async def route_login(
             _landing(username, request.query_params.get("next") or ""),
             status_code=303,
         )
-    _login_failed(ip)
     resp = render(request, "login.html", login_failed=True)
     resp.status_code = 401
     return resp
