@@ -381,20 +381,23 @@ class _FakeRequest:
         self.session = _session(user)
 
 
-@pytest.mark.parametrize("site", ["same-origin", "same-site", "none", None])
+@pytest.mark.parametrize("site", ["same-origin", "none", None])
 def test_the_operators_own_navigation_still_works(site):
     import web
 
     web.require_login(cast(Request, _FakeRequest(site)))  # must not raise
 
 
-def test_a_link_from_another_site_cannot_trigger_a_destructive_get():
+@pytest.mark.parametrize("site", ["cross-site", "same-site"])
+def test_a_link_from_another_site_cannot_trigger_a_destructive_get(site):
     """`/meet_clear` and friends are GETs, and a Lax cookie rides a top-level
-    navigation — so the referring site is the only thing left to check."""
+    navigation — so the referring site is the only thing left to check. A
+    same-site page is another name under the same domain (`x.splouch.local`,
+    another port on this Pi's address), as able to forge a request as any."""
     import web
 
     with pytest.raises(web.CrossSiteRequest):
-        web.require_login(cast(Request, _FakeRequest("cross-site")))
+        web.require_login(cast(Request, _FakeRequest(site)))
 
 
 # ── Backup restore stays inside the data folder ───────────────────────────────
@@ -768,7 +771,9 @@ def test_a_cross_site_post_to_the_admin_panel_is_refused(monkeypatch, tmp_path, 
             return e.status_code
 
     assert status("POST", "cross-site") == 403
+    assert status("POST", "same-site") == 403  # another name under the domain
     assert status("POST", "same-origin") == 200
+    assert status("POST", "none") == 200
     assert status("POST", None) == 200  # curl, scripts: no header at all
     assert status("GET", "cross-site") == 200  # a link to /admin still opens
 

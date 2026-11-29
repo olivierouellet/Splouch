@@ -566,10 +566,12 @@ def _guard(request: Request, role):
     # writes: a cross-site GET cannot read the reply, and a link to /admin from
     # elsewhere should still open. `Sec-Fetch-Site` is set by the browser and absent
     # on non-browser clients, which is why absence means allow.
-    if (
-        request.method not in ("GET", "HEAD")
-        and request.headers.get("sec-fetch-site") == "cross-site"
-    ):
+    # `same-site` too: a site is the registrable domain, so a page on any other
+    # name under it (the monitoring status page on its own domain, anything else
+    # hosted beside this one) could otherwise post here in the admin's name.
+    if request.method not in ("GET", "HEAD") and request.headers.get(
+        "sec-fetch-site"
+    ) not in (None, "same-origin", "none"):
         raise HTTPException(status_code=403, detail="Cross-site request refused")
     ip = _admin_client_ip(request)
     if _admin_locked(ip):

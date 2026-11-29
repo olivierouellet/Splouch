@@ -400,6 +400,19 @@ def has_role(session, role: str) -> bool:
     return signed_in(session) and role in state.user_roles(str(session["user"]))
 
 
+def own_request(request: HasHeaders) -> bool:
+    """True unless another page set this request off: `Sec-Fetch-Site` is absent
+    (not a browser), `same-origin`, or `none` (typed, a bookmark, the home screen).
+
+    `same-site` is refused with `cross-site`. A site is the registrable domain,
+    so a page on any sibling name — `printer.splouch.local`, another service on
+    this Pi's address at another port, `www.club.org` next to an `allowed_hosts`
+    name like `scores.club.org` — is same-site, and as able to forge a request as
+    any page on the internet.
+    """
+    return request.headers.get("sec-fetch-site") in (None, "same-origin", "none")
+
+
 class require_role:
     """FastAPI dependency: allow the request only to a user with *role*.
 
@@ -422,7 +435,7 @@ class require_role:
         self.role = role
 
     def __call__(self, request: Request):
-        if request.headers.get("sec-fetch-site") == "cross-site":
+        if not own_request(request):
             raise CrossSiteRequest
         if not signed_in(request.session):
             raise NotAuthenticated
