@@ -1241,7 +1241,7 @@ async def _read_image(upload, allowed):
 )
 async def route_picker_appearance(request: Request):
     form = await request.form()
-    creds = _load_creds()
+    creds = await run_in_threadpool(_load_creds)
     if "picker_title" in form:
         creds["picker_title"] = _form_text(form, "picker_title")
         creds["picker_window_title"] = _form_text(form, "picker_window_title")
@@ -1343,7 +1343,8 @@ async def route_restore_keys(request: Request):
             if not data.get("full"):
                 for f in _LOGIN_FIELDS:
                     creds_in.pop(f, None)
-            await run_in_threadpool(_save_creds, {**_load_creds(), **creds_in})
+            current = await run_in_threadpool(_load_creds)
+            await run_in_threadpool(_save_creds, {**current, **creds_in})
         if data.get("full") and isinstance(data.get("users"), list):
             await run_in_threadpool(cloud_auth.restore_users, data["users"])
         return {"ok": True, "count": len(keys)}
@@ -1731,14 +1732,15 @@ async def route_commands_info(request: Request):
     """What the Commands card fills its lines with: this server's checkout and its
     owner (from the deploy webhook), the domain, each node, and the app ids."""
     info = await run_in_threadpool(_webhook_info)
-    links = _app_links()
+    links = await run_in_threadpool(_app_links)
+    nodes = await run_in_threadpool(_admin_nodes)
     return {
         "host": request.url.hostname or "",
         "repo": info.get("repo", ""),
         "user": info.get("user", ""),
         "nodes": [
             {"name": n["name"], "url": n["url"]}
-            for n in _admin_nodes()
+            for n in nodes
             if n["name"] != _local_node()
         ],
         "android_package": links["android_package"],

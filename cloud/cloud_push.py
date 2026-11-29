@@ -23,6 +23,7 @@ or registered against the other APNs environment — and its follows are dropped
 `failed` (anything else; the notification is lost, the follow is kept).
 """
 
+import asyncio
 import contextlib
 import json
 import os
@@ -113,8 +114,12 @@ async def close():
         await client.aclose()
 
 
+def _apns_jwt_fresh(now):
+    return bool(_state["apns_jwt"]) and now - _state["apns_at"] < _APNS_TOKEN_SECS
+
+
 def _apns_jwt(now):
-    if _state["apns_jwt"] and now - _state["apns_at"] < _APNS_TOKEN_SECS:
+    if _apns_jwt_fresh(now):
         return _state["apns_jwt"]
     import jwt
 
@@ -163,8 +168,17 @@ def apns_request(note, sandbox, now=None):
     )
 
 
+async def _apns_request(note, sandbox):
+    """`apns_request` from the event loop: renewing the token reads the key file
+    and signs, so that runs in a thread; a fresh token is only reused."""
+    now = time.time()
+    if not _apns_jwt_fresh(now):
+        await asyncio.to_thread(_apns_jwt, now)
+    return apns_request(note, sandbox, now)
+
+
 async def _send_apns(note, sandbox):
-    url, headers, body = apns_request(note, sandbox)
+    url, headers, body = await _apns_request(note, sandbox)
     try:
         resp = await _client().post(url, headers=headers, content=body)
     except Exception as e:
@@ -188,10 +202,9 @@ async def _send_apns(note, sandbox):
     return FAILED
 
 
-async def _fcm_token(now):
-    cached = _state["fcm"]
-    if cached and cached["exp"] - 60 > now:
-        return cached
+def _fcm_assertion(now):
+    """The service account and a signed token request. Reads a file and signs:
+    blocking, so `_fcm_token` runs it in a thread."""
     import jwt
 
     account = json.loads(_read(_env("FCM_SERVICE_ACCOUNT_FILE")) or "{}")
@@ -206,6 +219,14 @@ async def _fcm_token(now):
         account.get("private_key", ""),
         algorithm="RS256",
     )
+    return account, assertion
+
+
+async def _fcm_token(now):
+    cached = _state["fcm"]
+    if cached and cached["exp"] - 60 > now:
+        return cached
+    account, assertion = await asyncio.to_thread(_fcm_assertion, now)
     resp = await _client().post(
         account.get("token_uri", "https://oauth2.googleapis.com/token"),
         data={
@@ -343,7 +364,7 @@ async def check():
                 "collapse": "diag",
             }
             try:
-                url, headers, body = apns_request(note, sandbox)
+                url, headers, body = await _apns_request(note, sandbox)
                 resp = await _client().post(url, headers=headers, content=body)
                 reason = ""
                 with contextlib.suppress(Exception):
