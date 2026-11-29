@@ -26,10 +26,12 @@ import threading
 import tomllib
 from urllib.parse import parse_qs, urlparse
 
-_VERSION_RE = re.compile(r"^v\d{4}\.\d{2}\.\d+$")
+# Both are used with `fullmatch`, never `match`: `$` also matches before a
+# trailing newline, so `match` let "v2026.11.1\n" into the shell command.
+_VERSION_RE = re.compile(r"v\d{4}\.\d{2}\.\d+")
 # Git branch names that are safe to put in a shell command: letters, digits and
 # the handful of separators a branch actually uses. No spaces, quotes or metachars.
-_REF_RE = re.compile(r"^[A-Za-z0-9._/-]{1,100}$")
+_REF_RE = re.compile(r"[A-Za-z0-9._/-]{1,100}")
 # The log windows the admin's Logs card offers, as docker and journalctl read them
 # (`--since 10m`; `--since -10m`, a relative time).
 _SINCE = {"10m": "10m", "1h": "1h", "24h": "24h"}
@@ -131,7 +133,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         image = "master"
         if version == "master":
             cmd = f"cd {REPO} && git fetch origin && git reset --hard origin/master"
-        elif version in extra_refs and _REF_RE.match(version):
+        elif version in extra_refs and _REF_RE.fullmatch(version):
             # Branch deploy: force the working tree to origin/<branch>. The
             # allowlist is read from update_config.toml, a *tracked* file that a
             # deploy itself rewrites, so "it came from the allowlist" says nothing
@@ -139,7 +141,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             # not a ref. _REF_RE is what makes it safe to interpolate.
             cmd = f"cd {REPO} && git fetch origin && git reset --hard origin/{version}"
             image = "--build local-" + version.replace("/", "-")
-        elif _VERSION_RE.match(version):
+        elif _VERSION_RE.fullmatch(version):
             # A specific release tag. `version` is validated against _VERSION_RE,
             # so it is safe to interpolate into the shell command.
             cmd = f"cd {REPO} && git fetch --tags && git checkout -B release {version}"
@@ -202,7 +204,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             tags = [
                 t.strip()
                 for t in tags_r.stdout.splitlines()
-                if t.strip() and _VERSION_RE.match(t.strip())
+                if t.strip() and _VERSION_RE.fullmatch(t.strip())
             ]
             if max_versions > 0:
                 tags = tags[:max_versions]

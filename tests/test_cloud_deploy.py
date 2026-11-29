@@ -176,6 +176,33 @@ def test_the_webhook_deploys_the_image_of_the_ref_it_checked_out():
     assert "docker compose up" not in src, "the webhook starts nothing itself"
 
 
+@pytest.mark.parametrize(
+    "version, ok",
+    [
+        ("v2026.11.1", True),
+        ("v2026.11.1\n", False),  # `$` with `match` let this through
+        ("v2026.11.1 && x", False),
+        ("xv2026.11.1", False),
+    ],
+)
+def test_a_version_must_be_exactly_a_release_tag(version, ok):
+    import deploy_webhook
+
+    assert bool(deploy_webhook._VERSION_RE.fullmatch(version)) is ok
+
+
+def test_a_branch_with_a_trailing_newline_is_not_a_ref():
+    import deploy_webhook
+
+    assert deploy_webhook._REF_RE.fullmatch("feature/x")
+    assert not deploy_webhook._REF_RE.fullmatch("feature/x\n")
+
+
+def test_the_webhook_never_matches_a_ref_by_prefix():
+    src = read("cloud", "deploy_webhook.py")
+    assert "_RE.match(" not in src, "use fullmatch: `$` matches before a newline"
+
+
 def test_the_installer_deploys_the_checkout_it_made():
     src = read("install", "install.sh")
     assert "describe --tags --exact-match HEAD 2>/dev/null || true" in src
