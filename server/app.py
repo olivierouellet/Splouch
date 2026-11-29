@@ -385,6 +385,28 @@ async def route_logout(request: Request):
 # ── WebSocket endpoints ─────────────────────────────────────────────────────────
 
 
+def _frame(msg):
+    """`(event, data)` of a client's frame, `data` always a dict.
+
+    These sockets take unauthenticated LAN input: a frame that is not an object, or
+    whose `data` is not one, would otherwise raise on `.get` and drop the socket
+    with a traceback in the log.
+    """
+    if not isinstance(msg, dict):
+        return None, {}
+    data = msg.get("data")
+    return msg.get("event"), data if isinstance(data, dict) else {}
+
+
+def _ints(*values):
+    """*values* as ints, or None when any is not one. `OverflowError`: the JSON
+    reader takes `Infinity`."""
+    try:
+        return tuple(int(v) for v in values)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 @app.websocket("/ws/scoreboard")
 async def ws_scoreboard(ws: WebSocket):
     # Deliberately open to the LAN (this channel carries `next_heat` and friends
@@ -415,8 +437,7 @@ async def ws_scoreboard(ws: WebSocket):
         await bus.manager.send(ws, "update_scoreboard", dict(state.board))
     try:
         while True:
-            msg = await ws.receive_json()
-            ev, d = msg.get("event"), msg.get("data") or {}
+            ev, d = _frame(await ws.receive_json())
             if ev == "register":
                 # A native display identifying itself (docs/api.md §2). Browser
                 # tabs never send this, so `role` is what tells the two apart in
@@ -463,8 +484,7 @@ async def ws_scoreboard(ws: WebSocket):
                 state._cols_hidden = bool(d.get("hidden", False))
                 bus.emit("/scoreboard", "columns_state", {"hidden": state._cols_hidden})
             elif ev == "adjust_splits":
-                lane = int(d.get("lane", 0))
-                delta = int(d.get("delta", 0))
+                lane, delta = _ints(d.get("lane", 0), d.get("delta", 0)) or (0, 0)
                 if 1 <= lane <= 12 and delta != 0:
                     # Hand decoder work to the worker (its sole owner) — see worker.py.
                     state._worker_cmds.put(
@@ -480,10 +500,7 @@ async def ws_scoreboard(ws: WebSocket):
                 # Unauthenticated LAN input like the rest of this channel: coerce
                 # here, then let the worker check the heat against the loaded meet,
                 # where it can read `state.meet` and the decoder together.
-                try:
-                    tgt = (int(d.get("event", 0)), int(d.get("heat", 0)))
-                except (TypeError, ValueError):
-                    tgt = None
+                tgt = _ints(d.get("event", 0), d.get("heat", 0))
                 if tgt:
                     state._worker_cmds.put(lambda t=tgt: _worker_goto_heat(*t))
             elif ev == "ping":
@@ -519,10 +536,8 @@ async def ws_results(ws: WebSocket):
     )
     try:
         while True:
-            msg = (
-                await ws.receive_json()
-            )  # results is receive-only apart from heartbeat
-            if msg.get("event") == "ping":
+            # Receive-only apart from the heartbeat.
+            if _frame(await ws.receive_json())[0] == "ping":
                 await bus.manager.send(ws, "pong")
     except WebSocketDisconnect:
         pass
@@ -541,8 +556,8 @@ async def ws_schedule(ws: WebSocket):
     await bus.manager.connect(ws, "/schedule")
     try:
         while True:
-            msg = await ws.receive_json()  # receive-only apart from the heartbeat
-            if msg.get("event") == "ping":
+            # Receive-only apart from the heartbeat.
+            if _frame(await ws.receive_json())[0] == "ping":
                 await bus.manager.send(ws, "pong")
     except WebSocketDisconnect:
         pass
@@ -560,8 +575,7 @@ async def ws_settings(ws: WebSocket):
         state.main_thread = bus.run_bg(main_thread_worker)
     try:
         while True:
-            msg = await ws.receive_json()
-            if msg.get("event") == "ping":
+            if _frame(await ws.receive_json())[0] == "ping":
                 await bus.manager.send(ws, "pong")
     except WebSocketDisconnect:
         pass
