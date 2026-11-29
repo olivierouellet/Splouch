@@ -497,7 +497,7 @@ async def ws_scoreboard(ws: WebSocket):
                 )
                 # And which TV it is, for Settings → Displays → TVs — then
                 # which view that TV is on.
-                device_id = register_display(ws, client, d)
+                device_id = await register_display(ws, client, d)
                 if device_id:
                     await send_view({ws}, device_id)
             elif ev == "update_log":

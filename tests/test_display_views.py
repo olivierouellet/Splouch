@@ -40,6 +40,10 @@ class Decoder:
         self.requires_serial = timed
 
 
+async def _no_save():
+    pass
+
+
 @pytest.fixture
 def server(monkeypatch):
     monkeypatch.setitem(state.settings, "displays", {})
@@ -50,6 +54,7 @@ def server(monkeypatch):
     monkeypatch.setattr(state, "_test_saved_decoder", None)
     monkeypatch.setattr(state, "board", {"current_event": "3", "lane_name1": "Roy"})
     monkeypatch.setattr(state, "save_settings", lambda: None)
+    monkeypatch.setattr(state, "save_settings_async", _no_save)
     monkeypatch.setattr(meet_data, "heat_order", list)  # no meet file
     monkeypatch.setitem(state.settings, "board_lane_direction", "up")
     monkeypatch.setitem(state.settings, "results_sort", "lane")
@@ -64,7 +69,8 @@ def _connect():
     ws = FakeSocket()
     client = {"ip": "10.10.10.20", "role": "kiosk", "hostname": "splouch-tv"}
     state._scoreboard_clients[id(ws)] = client
-    assert displays.register_display(ws, client, {"device_id": ID_A}) == ID_A
+    registered = displays.register_display(ws, client, {"device_id": ID_A})
+    assert asyncio.run(registered) == ID_A
     asyncio.run(displays.send_view({ws}, ID_A))
     return ws
 

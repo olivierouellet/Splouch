@@ -1,8 +1,10 @@
+import asyncio
 import base64
 import collections
 import contextlib
 import hashlib
 import importlib.util
+import itertools
 import json
 import os
 import os.path
@@ -10,6 +12,7 @@ import queue
 import secrets
 import subprocess
 import sys
+import threading
 from typing import Any, TextIO
 
 import i18n
@@ -1110,15 +1113,46 @@ def _apply_console_type():
         _decoder.configure(decoder_config(want, settings))
 
 
+_save_lock = threading.Lock()
+_save_seq = itertools.count(1)
+_saved_seq = 0
+
+
+def _settings_snapshot():
+    """`(sequence, settings as JSON)`, numbered in the order they were taken."""
+    return next(_save_seq), json.dumps(dict(settings), sort_keys=True, indent=4)
+
+
 def save_settings():
-    """Persist the settings dict to disk atomically.
+    """Persist the settings dict to disk atomically. Blocking: from the event loop,
+    `await save_settings_async()`.
 
     Serialize a top-level snapshot to a string first (so a concurrent write
     from another handler thread can't corrupt the output mid-dump), then write
     a temp file and os.replace it into place — a crash or power loss mid-write
     (a real risk on the Pi) can't leave a truncated settings.json.
     """
-    data = json.dumps(dict(settings), sort_keys=True, indent=4)
+    _write_settings(*_settings_snapshot())
+
+
+async def save_settings_async():
+    """`save_settings` for a coroutine: the snapshot is taken on the loop, where the
+    settings are changed, and only the SD card write goes to a thread."""
+    await asyncio.to_thread(_write_settings, *_settings_snapshot())
+
+
+def _write_settings(seq, data):
+    """Write one snapshot. One writer at a time (they share the temp file), and an
+    older snapshot never lands over a newer one that a faster thread wrote."""
+    global _saved_seq
+    with _save_lock:
+        if seq < _saved_seq:
+            return
+        _write_settings_file(data)
+        _saved_seq = seq
+
+
+def _write_settings_file(data):
     tmp = settings_file + ".tmp"
     # 0600: this file holds the admin password and the cloud relay key in clear
     # text, and the default umask would leave both readable by every account on

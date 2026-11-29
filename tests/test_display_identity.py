@@ -74,6 +74,11 @@ def server(monkeypatch):
     monkeypatch.setattr(state, "_identify_until", {})
     saves = []
     monkeypatch.setattr(state, "save_settings", lambda: saves.append(1))
+
+    async def save_async():
+        saves.append(1)
+
+    monkeypatch.setattr(state, "save_settings_async", save_async)
     return saves
 
 
@@ -81,7 +86,7 @@ def _connect(device=ID_A, hostname="splouch-tv"):
     ws = FakeSocket()
     client = {"ip": "10.10.10.20", "at": "09:41", "role": "kiosk", "hostname": hostname}
     state._scoreboard_clients[id(ws)] = client
-    displays.register_display(ws, client, {"device_id": device})
+    asyncio.run(displays.register_display(ws, client, {"device_id": device}))
     return ws, client
 
 

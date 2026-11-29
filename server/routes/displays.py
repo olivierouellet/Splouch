@@ -112,7 +112,7 @@ def tell_views() -> None:
             bus.submit(send_view(set(sockets), device_id))
 
 
-def register_display(ws, client: dict, payload: dict) -> str | None:
+async def register_display(ws, client: dict, payload: dict) -> str | None:
     """Note a TV's ID on its connection, and remember the TV.
 
     Called by `app.ws_scoreboard` on `register`, which then sends the TV its
@@ -142,7 +142,7 @@ def register_display(ws, client: dict, payload: dict) -> str | None:
             entry[key] = _pool_default(key)
             changed = True
     if changed:
-        state.save_settings()
+        await state.save_settings_async()
     return device_id
 
 
@@ -310,7 +310,7 @@ async def route_display_view(body: ViewBody):
             {"error": "This meet cannot show that view."}, status_code=409
         )
     entry["view"] = body.view
-    state.save_settings()
+    await state.save_settings_async()
     sockets = state._display_sockets.get(body.device_id)
     if sockets:
         await send_view(set(sockets), body.device_id)
@@ -330,7 +330,7 @@ async def route_display_option(body: OptionBody):
     if body.value not in OPTIONS.get(body.key, ()):
         return JSONResponse({"error": "Not a choice for this."}, status_code=409)
     entry[body.key] = body.value
-    state.save_settings()
+    await state.save_settings_async()
     sockets = state._display_sockets.get(body.device_id)
     if sockets:
         await send_view(set(sockets), body.device_id)
@@ -347,7 +347,7 @@ async def route_display_name(body: NameBody):
     if entry is None:
         return _not_found()
     entry["name"] = " ".join(body.name.split())[:NAME_MAX]
-    state.save_settings()
+    await state.save_settings_async()
     return {"ok": True}
 
 
@@ -364,7 +364,7 @@ async def route_display_forget(body: DisplayRef):
     if state._display_sockets.get(body.device_id):
         return JSONResponse({"error": "This display is connected."}, status_code=409)
     del displays[body.device_id]
-    state.save_settings()
+    await state.save_settings_async()
     return {"ok": True}
 
 
