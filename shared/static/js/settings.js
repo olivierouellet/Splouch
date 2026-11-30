@@ -232,8 +232,9 @@ function _dropboxShow(d) {
     on.textContent = d.on ? on.getAttribute('data-change') : on.getAttribute('data-on');
     document.getElementById('dropbox-off').style.display = d.on ? '' : 'none';
     var last = d.last || {};
+    var said = last.added ? T.js_dropbox_last_added : T.js_dropbox_last_ok;
     document.getElementById('dropbox-last').textContent = last.at
-        ? _fill(last.ok ? T.js_dropbox_last_ok : T.js_dropbox_last_err, last)
+        ? _fill(last.ok ? said : T.js_dropbox_last_err, last)
         : '';
 }
 function dropboxStatus() {

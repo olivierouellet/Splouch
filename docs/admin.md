@@ -51,6 +51,8 @@ Append `?test` to `/live` to overlay mode buttons (Intro, Running, Results, Next
    - Export the `.lxf` into that folder. The Pi reads it within about ten seconds,
      with the same checks as an upload on `/mm`, and then deletes it. `/mm` shows each
      file as it arrives.
+   - With no meet chosen in **Settings → Meet Setup**, the first file saved there is
+     added and loaded as the meet, as **Add Meet File** would; the next ones update it.
    - Meet Manager's **Live Results** can write there too: choose *No automatic upload*
      and the shared folder as its local folder, and tick *Splash Lenex file*. The PDFs
      it writes alongside are deleted.
@@ -446,6 +448,9 @@ navigateur connecté avec la page **Manuel**.
    - Exportez le `.lxf` dans ce dossier. Le Pi le lit en une dizaine de secondes, avec
      les mêmes vérifications qu'un envoi sur `/mm`, puis le supprime. `/mm` affiche
      chaque fichier reçu.
+   - Si aucune compétition n'est choisie dans **Réglages → Compétition**, le premier
+     fichier enregistré est ajouté et chargé comme compétition, comme le ferait
+     **Ajouter un fichier** ; les suivants la mettent à jour.
    - Les **résultats en direct** de Meet Manager peuvent aussi y écrire : choisissez
      *Pas de téléversement automatique* avec le dossier partagé comme dossier local, et
      cochez *Fichier Lenex Splash*. Les PDF écrits à côté sont supprimés.

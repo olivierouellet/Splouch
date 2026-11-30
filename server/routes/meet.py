@@ -187,7 +187,11 @@ def route_mm(request: Request):
 def route_mm_status(request: Request):
     """What `/mm` shows, for the page to refresh itself while a drop box file may
     arrive."""
-    return {**_mm_progress(), "dropbox": last_received()}
+    return {
+        **_mm_progress(),
+        "has_meet": bool(state._active_meet_file),
+        "dropbox": last_received(),
+    }
 
 
 @router.get("/hytek_preview")

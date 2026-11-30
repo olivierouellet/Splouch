@@ -7,6 +7,7 @@ folder alone:
 
 * a file is read only once it has held still across two looks;
 * the same checks as an upload apply: another meet is refused, the live heat kept;
+* with no meet chosen, the file is added and loaded as the meet;
 * a zip that does not open yet is kept and retried when it changes, and goes once
   a newer file is read or it has held still for `STALLED_SECONDS`;
 * nothing stays: PDFs and older copies go, and so does every file read;
@@ -109,7 +110,7 @@ def test_a_zip_that_does_not_open_is_kept_until_it_changes(box, monkeypatch):
     assert path.exists()
 
     calls = []
-    monkeypatch.setattr(dropbox, "update_meet_from", lambda *a: calls.append(a))
+    monkeypatch.setattr(dropbox, "receive_meet_file", lambda *a: calls.append(a))
     dropbox.poll_once()
     assert calls == [], "an unchanged broken file is not read again"
     assert path.exists()
@@ -188,11 +189,44 @@ def test_a_test_session_makes_the_file_wait(box, monkeypatch):
     assert dropbox.poll_once()["ok"] is True
 
 
-def test_nothing_is_read_without_a_meet(box, monkeypatch):
+def test_without_a_meet_the_file_is_added_and_loaded(box, monkeypatch):
+    loaded = []
+    monkeypatch.setattr(
+        settings_routes, "_load_meet_file", lambda path: loaded.append(path)
+    )
     monkeypatch.setattr(state, "_active_meet_file", "")
+    (box / "Other.lxf").write_bytes(
+        _lxf(SPLASH.replace("Results Meet", "Other Meet")).getvalue()
+    )
+    dropbox.poll_once()
+    last = dropbox.poll_once()
+
+    assert last["ok"] is True
+    assert last["added"] is True
+    added = os.path.join(state.MEET_FOLDER, "Other.lxf")
+    assert loaded == [added]
+    assert load_lenex(added).meet_info["name"] == "Other Meet"
+    assert os.listdir(box) == []
+
+
+def test_a_meet_file_that_cannot_be_added_is_reported(box, monkeypatch):
+    monkeypatch.setattr(state, "_active_meet_file", "")
+    monkeypatch.setattr(
+        settings_routes, "_load_meet_file", lambda path: "Could not read Meet.lxf"
+    )
     (box / "Meet.lxf").write_bytes(_lxf(SPLASH).getvalue())
     dropbox.poll_once()
-    assert dropbox.poll_once()["error"] == "No meet is loaded to update."
+    last = dropbox.poll_once()
+
+    assert last["ok"] is False
+    assert last["error"] == "Could not read Meet.lxf"
+    assert os.listdir(box) == []
+
+
+def test_an_update_does_not_say_added(box):
+    (box / "Meet.lxf").write_bytes(_lxf(SPLASH).getvalue())
+    dropbox.poll_once()
+    assert dropbox.poll_once()["added"] is False
 
 
 def test_a_link_is_removed_never_followed(box, tmp_path):

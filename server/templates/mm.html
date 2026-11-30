@@ -251,6 +251,16 @@ drop.addEventListener('drop', function(e) {
     upload(e.dataTransfer.files && e.dataTransfer.files[0]);
 });
 </script>
+{% else %}
+<script>
+// With no meet chosen, a file saved into the drop box is loaded as the meet
+// (routes/dropbox.py): show the upload page once it is.
+setInterval(function() {
+    fetch('/mm_status').then(function(r) { return r.json(); }).then(function(d) {
+        if (d.has_meet) location.reload();
+    }).catch(function() {});
+}, 5000);
+</script>
 {% endif %}
 </body>
 </html>

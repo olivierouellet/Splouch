@@ -57,6 +57,10 @@ A daemon thread started at boot, after the last meet is reloaded, looks at the f
   the file must be the same type and the same `meet_uid`, and `_reload_same_meet` keeps
   the running heat, timers and console times. Another meet is refused and logged. One
   lock covers both paths, so an upload and a dropped file cannot interleave.
+- **No meet chosen, a new meet.** With no meet loaded in Settings, the file is not refused:
+  it is added to the meet files and loaded as the meet, as Settings → *Add Meet File* does
+  (`add_meet_from`, under the same lock). From then on, files update that meet. `/mm`
+  without a meet polls `/mm_status` and reloads once one is loaded.
 - **A test session** makes the file wait in the folder until it ends.
 - **Nothing stays.** Every meet file is deleted once read, whatever came of it. Anything
   else (PDFs, the Live Results index, subfolders' files) is deleted once settled, and links
@@ -77,7 +81,8 @@ operator-only, like `/mm`.
 `tests/test_meet_manager_dropbox.py`:
 
 - a settled file updates the results and is deleted; a growing one waits;
-- another meet is refused and the loaded one kept; no meet, no read;
+- another meet is refused and the loaded one kept; with no meet, the file is added and
+  loaded as the meet;
 - a broken zip is kept, not re-read until it changes, then read;
 - PDFs and files in subfolders go; links are removed and their targets left alone;
 - only the newest meet file is read; a test session makes it wait;

@@ -197,7 +197,7 @@ def _meet_update_file(file):
 
 # One update at a time: an upload on /mm and a file in the Meet Manager drop box
 # (routes/dropbox.py) can land together, and each rewrites the meet file.
-_update_lock = threading.Lock()
+_update_lock = threading.RLock()
 
 
 def _update_refusal():
@@ -206,6 +206,43 @@ def _update_refusal():
     if not state._active_meet_file:
         return {"ok": False, "error": "No meet is loaded to update."}
     return None
+
+
+def add_meet_from(raw, filename):
+    """Add the file at *raw*, uploaded or dropped under *filename*, to the meet
+    files and load it as the meet (Settings → Add Meet File). *raw* is gone
+    afterwards. Returns an error string or None."""
+    try:
+        with _update_lock:
+            return _add_meet_from(raw, filename)
+    finally:
+        if os.path.exists(raw):
+            os.remove(raw)
+
+
+def _add_meet_from(raw, filename):
+    # Keep other meet files (e.g. each day of a split meet); only the uploaded
+    # name is overwritten. Manage the rest via Delete.
+    dest = os.path.join(state.MEET_FOLDER, stored_name(filename))
+    error = store(raw, dest, filename)
+    if error:
+        return f"Could not read {os.path.basename(filename)}: {error}"
+    return _load_meet_file(dest)
+
+
+def receive_meet_file(raw, filename):
+    """A meet file from the Meet Manager drop box (routes/dropbox.py): it updates
+    the loaded meet, or, with none chosen in Settings, is added and loaded as
+    the meet. Returns what `update_meet_from` does, with `"added": True` for a
+    new meet."""
+    with _update_lock:
+        adding = state._test_session is None and not state._active_meet_file
+        if not adding:
+            return update_meet_from(raw, filename)
+        err = add_meet_from(raw, filename)
+    if err:
+        return {"ok": False, "error": err}
+    return {"ok": True, "added": True}
 
 
 def update_meet_from(raw, filename):
@@ -502,19 +539,11 @@ def _settings_view(request, form):
         if "meet_file" in form and state._test_session is None:
             file = form["meet_file"]
             if file and file.filename and is_upload(file.filename):
-                # Keep other meet files (e.g. each day of a split meet); only
-                # the uploaded name is overwritten. Manage the rest via Delete.
-                dest = os.path.join(state.MEET_FOLDER, stored_name(file.filename))
                 tmp = os.path.join(
                     state.MEET_FOLDER, ".upload" + extension(file.filename)
                 )
                 save_upload(file, tmp)
-                error = store(tmp, dest, file.filename)
-                if error:
-                    return PlainTextResponse(
-                        f"Could not read {os.path.basename(file.filename)}: {error}"
-                    )
-                err = _load_meet_file(dest)
+                err = add_meet_from(tmp, file.filename)
                 if err:
                     return PlainTextResponse(err)
                 modified = True

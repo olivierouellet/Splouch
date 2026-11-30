@@ -5,6 +5,8 @@ writes the meet file into as heats are validated: by hand with an export, or by
 Meet Manager's own Live Results pointed at it. A watcher here reads each new file
 the way an upload on `/mm` is read (`update_meet_from`: same meet only, the live
 heat untouched), so official results reach the Schedule with nobody at a browser.
+With no meet chosen in Settings, the file is added and loaded as the meet instead,
+as Settings → Add Meet File would.
 
 Samba says nothing when a file is complete, so a file is taken once its size and
 modification time have held still across two looks, `POLL_SECONDS` apart. A zip
@@ -43,7 +45,7 @@ import paths
 import state
 from meet_parsers.lenex_parser import MAX_XML_BYTES
 from meet_parsers.meet_file import ZIP, extension, is_upload
-from routes.settings import update_meet_from
+from routes.settings import receive_meet_file
 from web import require_login
 
 router = APIRouter()
@@ -154,7 +156,7 @@ def poll_once(folder=None):
         if sig[1] <= settled[newest][1]:
             _forget(path)
     try:
-        out = update_meet_from(newest, os.path.basename(newest))
+        out = receive_meet_file(newest, os.path.basename(newest))
     except Exception as e:
         traceback.print_exception(e)
         out = {"ok": False, "error": "Could not read the file — see the log."}
@@ -171,12 +173,13 @@ def _record(path, out):
         "at": time.time(),
         "file": name,
         "ok": bool(out.get("ok")),
+        "added": bool(out.get("added")),
         "error": out.get("error", ""),
         "summary": out.get("summary"),
     }
+    done = "meet loaded" if out.get("added") else "meet updated"
     print(
-        f"[dropbox] {name}: {'meet updated' if out.get('ok') else out.get('error')}",
-        flush=True,
+        f"[dropbox] {name}: {done if out.get('ok') else out.get('error')}", flush=True
     )
 
 
