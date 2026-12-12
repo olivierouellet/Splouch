@@ -286,7 +286,7 @@ CONSOLES: list[ConsoleEntry] = [
         protocol="RS-485 · 9600 baud · 7-E-1 · OSM6",
         tested=False,
         doc="ares-21.md",
-        options={"serial_format": None, "lane_zero": None},
+        options={"serial_format": None, "lane_zero": None, "osm6_split_hold": None},
     ),
     ConsoleEntry(
         "quantum_osm6",
@@ -298,7 +298,7 @@ CONSOLES: list[ConsoleEntry] = [
         protocol="RS-485 · 9600 baud · 7-E-1 · OSM6",
         tested=False,
         doc="quantum.md",
-        options={"serial_format": None, "lane_zero": None},
+        options={"serial_format": None, "lane_zero": None, "osm6_split_hold": None},
     ),
     ConsoleEntry(
         "seiko_pt8000",

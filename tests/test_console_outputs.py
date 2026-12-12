@@ -433,25 +433,39 @@ def test_osm6_lane_zero(option, lane_key):
     if lane_key:
         assert updates[lane_key] == "58.21"
     else:
-        assert not any(k.startswith("lane_time") for k in updates)
+        # Blank times are the heat this touch names, cleared; none is the touch's.
+        assert not any(v for k, v in updates.items() if k.startswith("lane_time"))
 
 
 def _osm6_start(dd: bytes) -> list[list[int]]:
-    pt1 = [0x01, 0x02, 0x08, *b"2S ", *dd, *b" 4003 02   0", 0x04]
-    pt2 = [0x01, 0x02, 0x08, 0x0A, *b"1 0", 0x02, *b"14:17:55.26 ", 0x04]
-    return [pt1, pt2]
+    """Event 3 heat 2 readied, then started: the frames an ARES 21 GP output sends."""
+    ready = [0x01, 0x02, 0x08, *b"0  ?? 400302    ", 0x04]
+    blank = [0x01, 0x02, 0x08, 0x0A, *b"   ", 0x02, *b" " * 12, 0x04]
+    pt1 = [0x01, 0x02, 0x08, *b"2S ", *dd, *b" 400302    ", 0x04]
+    pt2 = [0x01, 0x02, 0x08, 0x0A, *b"   ", 0x02, *b"01.33:04.43 ", 0x04]
+    return [ready, blank, pt1, pt2]
 
 
 @pytest.mark.parametrize(
-    ("first", "heat", "running"),
-    [(1, set(), {2, 4, 10}), (0, set(), {1, 3, 5}), (1, {3}, {3})],
+    ("dd", "first", "heat", "running"),
+    [
+        # From an ARES 21 capture: a heat swum in lanes 1-7 of a ten-lane pool.
+        (b"/<", 1, set(), {1, 2, 3, 4, 5, 6, 7}),
+        (b"*!", 1, set(), {1, 3, 9}),
+        (b"*!", 0, set(), {2, 4, 10}),
+        (b"*!", 1, {3}, {3}),
+    ],
 )
-def test_osm6_used_lanes_start_when_no_start_list(first, heat, running):
-    """DD, highest bit first: `*` is lanes 2 and 4, `!` the tenth lane ("0")."""
+def test_osm6_used_lanes_start_when_no_start_list(dd, first, heat, running):
+    """DD, highest bit first, lane digits 0-4 then 5-9: `*` is digits 1 and 3,
+    `!` digit 9. A start list, when there is one, still decides."""
     d = QuantumDecoder({"num_lanes": 10, "first_lane": first})
-    d.set_heat_lanes(heat)
+    ready, blank, *start = _osm6_start(dd)
+    d.feed(ready)
+    d.feed(blank)
+    d.set_heat_lanes(heat)  # the app layer, on the heat's `event_changed`
     updates: dict = {}
-    for p in _osm6_start(b"*!"):
+    for p in start:
         updates.update(d.feed(p))
     started = {n for n in range(1, 11) if updates.get(f"lane_running{n}")}
     assert started == running

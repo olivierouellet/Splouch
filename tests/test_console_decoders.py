@@ -369,7 +369,8 @@ def test_quantum_finish_without_a_time_stops_the_lane():
     d = QuantumDecoder({"num_lanes": 8})
     _quantum_feed(d, _osm6("2", "S", "1", "0", "0", "14:17:55.26"))
     updates = _quantum_feed(d, _osm6("2", "A", "5", "4", "", ""))
-    assert updates == {"lane_running5": False}
+    assert updates["lane_running5"] is False
+    assert not any(k.startswith(("lane_time", "lane_place")) for k in updates)
 
 
 def test_quantum_frame_with_bytes_after_eot_still_decodes():
@@ -711,6 +712,9 @@ def _start_and_finish(key: str, heat_lanes) -> bool:
     """Start a heat on lanes 3 and 4 only, finish both, ask whether it is over."""
     if key == "quantum_osm6":
         q = QuantumDecoder({"num_lanes": 8})
+        # Readied first, as a console does: the start lists come with the heat's
+        # `event_changed`, and a start naming a heat never announced drops them.
+        _quantum_feed(q, _osm6("0", " ", "?", "0", "", ""))
         q.set_heat_lanes(heat_lanes)
         _quantum_feed(q, _osm6("2", "S", "1", "0", "0", "14:17:55.26"))
         _quantum_feed(q, _osm6("2", "A", "3", "4", "1", "58.21"))

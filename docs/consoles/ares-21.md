@@ -1,6 +1,6 @@
 # Swiss Timing Omega — ARES 21
 
-> **Not tested on real hardware.** Implemented from Swiss Timing's protocol document (0100.064) and the ARES Swimming user manual. A recording of one heat (Settings → Test → Record, `.raw`) would confirm it.
+> **GP — OSM6 checked on a live console:** two recordings off an ARES 21's GP port (December 2026). **The SCB outputs are not tested on real hardware:** implemented from Swiss Timing's protocol document (0100.064) and the ARES Swimming user manual. A recording of one heat (Settings → Test → Record, `.raw`) would confirm them.
 
 The ARES 21 has three outputs on its IF-ARES interface. Pick the console, then the output you wired, in **Settings → Timing**.
 
@@ -10,7 +10,7 @@ The ARES 21 has three outputs on its IF-ARES interface. Pick the console, then t
 | **SCB — UNT4 / Calypso / Piccolo / GALACTICA** | SCB | Kind: UNT4, Calypso, Piccolo or GALACTICA | Swiss Timing scoreboard lines (no event/heat) |
 | **GP — OSM6 data handling** | GP | DH output in OSM6 mode | OSM6, same as the Quantum |
 
-ERTD is the recommended output: it carries running time, event, heat and every result line.
+ERTD is the recommended output: it carries running time, event, heat and every result line. GP / OSM6 sends only the heat, the start and each touch, so Splouch runs the race clock itself from the start.
 
 ## Hardware
 
@@ -58,7 +58,7 @@ Options shown, per output:
 
 - ERTD — **Event number position**: change it if the event shown is wrong (e.g. 1 instead of 12).
 - UNT4 / GALACTICA — **Scoreboard line order**: rank mode (default) or lane mode; must match the ARES scoreboard kind (`… La` = lane, `… Rk` and GALACTICA = rank). **Baud rate**, **Serial format**.
-- GP / OSM6 — **Serial format** (7-E-1 by default), **Lane digit 0**.
+- GP / OSM6 — **Serial format** (7-E-1 by default), **Lane digit 0**, **Split time on the board**: how long a lane shows its split time and place before its chrono runs again (8 s by default; match the pool's own board).
 
 ## Capturing at the pool
 

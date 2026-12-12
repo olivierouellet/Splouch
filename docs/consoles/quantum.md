@@ -1,6 +1,6 @@
 # Swiss Timing Omega — Quantum
 
-> **Not tested on real hardware.** Implemented from published protocol documentation; the message format is the one Swiss Timing documents for the ARES 21 GP output (OSM6). Adjustments may be needed once validated against a live console.
+> **Not tested on real hardware.** Implemented from published protocol documentation; the message format is the one Swiss Timing documents for the ARES 21 GP output (OSM6), since checked on a live ARES 21. A Quantum has not been heard: adjustments may be needed once validated against one.
 
 ## Hardware
 
@@ -21,6 +21,8 @@ If you already have a cable that works with your meet-management software, it wi
 
 RS-485 — 9600 baud, OSM6 format, 7-E-1 by default: what the ARES 21 sends. Unconfirmed on a Quantum, hence the option.
 
+OSM6 sends no clock, only the heat, the start and each touch: Splouch runs the race clock from the start message until the last swimmer is in, and holds each split on its lane for the **Split time on the board** setting.
+
 Full protocol reference: [`console_decoders/swiss_timing_quantum_serial.md`](../../server/console_decoders/swiss_timing_quantum_serial.md)
 
 ## Settings
@@ -34,6 +36,7 @@ Options:
 
 - **Serial format** — 7-E-1 (default) or 8-N-1. If no data decodes, try the other.
 - **Lane digit 0** — lane 10 (default) or ignored. The lane is one character; other Swiss Timing outputs send lane 10 as `0`.
+- **Split time on the board** — 8 s by default: how long a lane shows its split time and place before its chrono runs again. Match the pool's own board.
 
 ## Capturing at the pool
 

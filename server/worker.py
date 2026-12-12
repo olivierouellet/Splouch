@@ -861,6 +861,32 @@ def _ingest_byte(c, buf):
     return buf
 
 
+_IDLE_STEP = 0.01  # seconds — how often a quiet wire gives the decoder a turn
+
+
+def _replay_wait(seconds, my_gen):
+    """Wait out a gap in a recording the way a quiet wire is waited out live.
+
+    The live read loops give the decoder its idle turn (`_tick`) every 10 ms the
+    wire is silent. A replay used to sleep through the same silence in one piece,
+    and a decoder that keeps time itself — an OSM6 console sends no clock, so its
+    decoder runs the race clock and ends each split hold — stood still until the
+    next packet: no clock at all, and every lap time on the board until the next
+    touch. Cut short when the worker is superseded; the steps are counted, so a
+    clock that never advances cannot hold the worker here either.
+    """
+    end = time.time() + seconds
+    for _ in range(int(seconds / _IDLE_STEP) * 2 + 2):
+        if state._worker_gen != my_gen:
+            return
+        _drain_cmds()
+        _tick()
+        left = end - time.time()
+        if left <= 0:
+            return
+        time.sleep(min(left, _IDLE_STEP))
+
+
 def _play_recording(session_file, my_gen):
     """Play a timestamped or looping .serial/.raw session file."""
     with open(session_file, encoding="utf-8") as f:
@@ -897,8 +923,7 @@ def _play_recording(session_file, my_gen):
                 else:
                     delay = ts - state.in_speed * time.time() - start_time
                     if delay > 0:
-                        _drain_cmds()  # process queued commands between events
-                        time.sleep(delay)
+                        _replay_wait(delay, my_gen)
                 continue
             if d.group(2):
                 # End of a recorded datagram: its packet is complete.
@@ -916,7 +941,7 @@ def _play_recording(session_file, my_gen):
                 continue
             if delay > 0.1:
                 delay = 0
-                time.sleep(0.1)
+                _replay_wait(0.1, my_gen)
             else:
                 delay += 1 / 720.0
         # The last packet of the file has no successor to flush it either.
