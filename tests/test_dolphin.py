@@ -84,10 +84,10 @@ def test_other_lines_are_ignored():
 # ── Results hold ───────────────────────────────────────────────────────────────
 
 
-def test_the_next_heat_waits_for_the_hold(monkeypatch):
+def test_the_next_heat_waits_for_the_hold():
     now = [100.0]
-    monkeypatch.setattr("console_decoders.dolphin.time.monotonic", lambda: now[0])
     d = _dolphin(dolphin_results_hold="10")
+    d.clock = lambda: now[0]
     _feed(d, "CurrentEventAndHeat,v,1,1,1,1", "Event 1  Heat 1  Race 1")
     _feed(d, "1,58.21,False,False")
     assert _feed(d, "CurrentEventAndHeat,v,1,1,2,2") == {}, "held: results stay"
@@ -99,6 +99,22 @@ def test_the_next_heat_waits_for_the_hold(monkeypatch):
     assert updates["event_changed"] == (1, 2)
     assert updates["lane_time1"] == ""
     assert d.tick() == {}
+
+
+def test_a_heat_held_on_one_clock_is_dropped_on_another():
+    """A replay lends the decoder its own clock (`ConsoleDecoder.clock`). A heat
+    left waiting on the wall's when it starts, or on the replay's when it ends,
+    belongs to the other session: dropped, never applied in this one."""
+    d = _dolphin(dolphin_results_hold="10")
+    d.clock = lambda: 100.0  # the wall's
+    _feed(d, "CurrentEventAndHeat,v,1,1,1,1", "Event 1  Heat 1  Race 1")
+    _feed(d, "1,58.21,False,False")
+    assert _feed(d, "CurrentEventAndHeat,v,1,1,2,2") == {}, "held: results stay"
+    d.clock = lambda: 1_797_084_635.0  # a replay's: the recording's own time
+    assert d.tick() == {}
+    d.clock = lambda: 200.0  # the wall's again, long past the hold
+    assert d.tick() == {}, "the waiting heat was dropped, not kept for later"
+    assert d.last_event_sent == (1, 1)
 
 
 def test_no_hold_moves_on_at_once():

@@ -21,7 +21,7 @@ See dolphin_tcp.md.
 """
 
 import re
-import time
+from collections.abc import Callable
 
 from .base import ConsoleDecoder, DecoderOption, SerialConfig
 from .utils import parse_time_hundredths
@@ -91,6 +91,9 @@ class DolphinDecoder(ConsoleDecoder):
         self.lane_seed_times: dict[int, str] = {}
         self._finished = False
         self._hold_until = 0.0
+        # The clock the hold was timed on. A replay lends the decoder its own
+        # (`ConsoleDecoder.clock`), and a hold timed on one means nothing on the other.
+        self._hold_clock: Callable[[], float] | None = None
         self._pending: tuple[int, int] | None = None
         self._race_hundredths: dict[int, int] = {}
         self.configure(cfg)
@@ -158,7 +161,14 @@ class DolphinDecoder(ConsoleDecoder):
         return self._finished
 
     def tick(self) -> dict:
-        if self._pending is not None and time.monotonic() >= self._hold_until:
+        if self._pending is None:
+            return {}
+        if self._hold_clock is not self.clock:
+            # Held on another clock: the wall's before a replay lent its own, or a
+            # replay's after it. That heat belongs to the other session.
+            self._pending = None
+            return {}
+        if self.clock() >= self._hold_until:
             pair, self._pending = self._pending, None
             return self._change_heat(pair)
         return {}
@@ -190,7 +200,11 @@ class DolphinDecoder(ConsoleDecoder):
         if pair[0] <= 0 or pair[1] <= 0 or pair == self.last_event_sent:
             self._pending = None
             return {}
-        if self._finished and time.monotonic() < self._hold_until:
+        if (
+            self._finished
+            and self._hold_clock is self.clock
+            and self.clock() < self._hold_until
+        ):
             self._pending = pair  # results stay up until the hold runs out
             return {}
         return self._change_heat(pair)
@@ -230,7 +244,8 @@ class DolphinDecoder(ConsoleDecoder):
         updates[f"lane_running{lane}"] = False
         updates.update(self._rank())
         self._finished = True
-        self._hold_until = time.monotonic() + self._hold
+        self._hold_clock = self.clock
+        self._hold_until = self.clock() + self._hold
         return updates
 
     def _rank(self) -> dict:

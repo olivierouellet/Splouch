@@ -1,5 +1,3 @@
-import time
-from collections.abc import Callable
 from dataclasses import dataclass
 
 from .base import (
@@ -176,7 +174,6 @@ class CTSGen7Decoder(ConsoleDecoder):
         # A stop that lasts `split_min_duration` is a touch; see `_count_lengths`.
         self._splits: dict[int, int] = {}
         self._stopped_at: dict[int, float] = {}
-        self._clock: Callable[[], float] = time.monotonic
 
         self.configure(cfg)
 
@@ -259,7 +256,7 @@ class CTSGen7Decoder(ConsoleDecoder):
         an intermediate one) nor a later packet (the Gen7 sends only on change) can
         say which stop was the finish, and neither needs to.
         """
-        now = self._clock()
+        now = self.clock()
         step = split_step(self._pad_sides)
         if prev and not running:
             self._stopped_at[lane] = now
@@ -267,7 +264,9 @@ class CTSGen7Decoder(ConsoleDecoder):
             updates[f"lane_splits{lane}"] = self._splits[lane]
         elif running and not prev:
             stopped = self._stopped_at.pop(lane, None)
-            if stopped is not None and now - stopped < self._split_min:
+            # Not below 0: a stop timed on a replay's clock (`ConsoleDecoder.clock`)
+            # and a go on the wall's, or the other way round, was no flicker.
+            if stopped is not None and 0 <= now - stopped < self._split_min:
                 self._splits[lane] = max(0, self._splits.get(lane, 0) - step)
                 updates[f"lane_splits{lane}"] = self._splits[lane]
 

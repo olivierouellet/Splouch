@@ -203,7 +203,7 @@ def _gen7_lap_race(cfg, stops):
     """Lane 1 swims; each (stop, go) pair is seconds stopped, None = the finish."""
     d = CTSGen7Decoder({"num_lanes": 2, **cfg})
     clock = _Clock()
-    d._clock = clock
+    d.clock = clock
     split = _gen7_digits(
         [(5, "3"), (6 | 0x40, "0"), (7 | 0x40, "1"), (8, "2"), (9, "3")]
     )
@@ -226,6 +226,21 @@ def test_gen7_counts_a_length_at_each_touch_and_the_finish():
     assert counts == [1, None, 2, None, 3, None, 4]
     assert d.reset_lanes()["lane_splits1"] == 0
     assert d.adjust_splits(1, 1) == 1
+
+
+def test_gen7_a_stop_timed_on_a_replays_clock_is_no_flicker():
+    """A replay lends the decoder its own clock (`ConsoleDecoder.clock`). A lane that
+    stopped under it and goes on under the wall's again stopped for real: across the
+    two clocks the gap reads negative, which took the length back as a flicker."""
+    d = CTSGen7Decoder({"num_lanes": 2, "touchpad_sides": 2})
+    split = _gen7_digits(
+        [(5, "3"), (6 | 0x40, "0"), (7 | 0x40, "1"), (8, "2"), (9, "3")]
+    )
+    d.clock = lambda: 1_797_084_635.0  # a replay's: the recording's own time
+    _gen7_feed(d, _gen7_encode(0x80 | 0x40 | 1, split))  # lane 1 racing
+    assert _gen7_feed(d, _gen7_encode(0x81, split))["lane_splits1"] == 1  # touch
+    d.clock = lambda: 512.0  # the wall's again
+    assert "lane_splits1" not in _gen7_feed(d, _gen7_encode(0x80 | 0x40 | 1, split))
 
 
 def test_gen7_one_end_pads_count_in_twos():
