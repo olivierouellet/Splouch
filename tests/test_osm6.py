@@ -243,6 +243,42 @@ def test_a_touch_names_the_heat_only_when_none_is_known():
     assert d.last_event_sent == (9, 14)
 
 
+# ── A save mid-race ────────────────────────────────────────────────────────────
+
+
+def test_a_save_mid_race_keeps_the_race():
+    """Settings → Timing saved mid-race (a new split hold, say) builds a new
+    decoder, and an OSM6 console never repeats a start or a touch: the new one takes
+    the race over. The clock runs on, a split still showing comes off when its own
+    hold ends, and a finish stops its lane."""
+    old, clock = _racing((4, 5))
+    clock.t += 29.75
+    _feed(old, _pair("2", "I", "4", "2", "1", "29.63"))
+    new = QuantumDecoder({"num_lanes": 10, "osm6_split_hold": "5"})
+    new.clock = clock  # the same clock: a save on a live wire
+    new.carry_over(old)
+    assert new.last_event_sent == (9, 14)
+    clock.t += 0.25
+    assert new.tick() == {"running_time": "30.00"}
+    clock.t += 7.75  # eight seconds after the touch, the hold it was given
+    off = new.tick()
+    assert (off["lane_time4"], off["lane_running4"]) == ("", True)
+    done = _feed(new, _pair("2", "A", "5", "4", "1", "1:18.69"))
+    assert done["lane_running5"] is False
+    assert not new.race_finished(), "lane 4 is still swimming"
+
+
+def test_a_save_during_a_replay_leaves_the_recordings_race_behind():
+    """A replay lends the decoder its own clock (`ConsoleDecoder.clock`). A save
+    then builds a decoder on the wall's, which must not run the recording's race."""
+    replayed, _ = _racing((4, 5))
+    new = QuantumDecoder({"num_lanes": 10})
+    new.carry_over(replayed)
+    assert new.last_event_sent == (9, 14), "the heat stays, as for any console"
+    assert new.tick() == {}
+    assert not any(new.lane_running.values())
+
+
 # ── Through the worker ─────────────────────────────────────────────────────────
 
 

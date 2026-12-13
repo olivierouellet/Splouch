@@ -635,20 +635,17 @@ def _settings_view(request, form):
                 state._decoder_console_type = state.settings.get(
                     "console_type", DEFAULT_CONSOLE
                 )
-                state._decoder = make_decoder(
-                    state._decoder_console_type, state.settings
-                )
+                decoder = make_decoder(state._decoder_console_type, state.settings)
                 # Keep the heat the boards are already showing. `make_decoder` builds
                 # a blank decoder, so without this, changing the serial port — or
                 # switching to or from the manual console mid-meet — silently drops
                 # the event and heat off every board until something re-announces it.
                 # A console eventually does; the manual one never will, since there is
-                # no console there to re-announce.
-                state._decoder.last_event_sent = getattr(
-                    prev, "last_event_sent", (0, 0)
-                )
-                state._decoder.set_seed_times(getattr(prev, "lane_seed_times", {}))
-                state._decoder.set_heat_lanes(getattr(prev, "_heat_lanes", ()))
+                # no console there to re-announce. An OSM6 decoder takes the race over
+                # as well: no console repeats it. Taken over before the swap, so the
+                # worker never meets the blank decoder.
+                decoder.carry_over(prev)
+                state._decoder = decoder
                 _restart_worker()
                 # A console that times nothing feeds no Results: TVs on it say so.
                 tell_views()

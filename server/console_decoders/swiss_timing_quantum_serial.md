@@ -376,6 +376,10 @@ Implemented in `console_decoders/quantum.py` (`QuantumDecoder`).
 | `lane_zero` | `10`, `ignore` | `10` — not used when the pool's first lane is 0: `0` is then lane 0 |
 | `osm6_split_hold` | `3`, `5`, `8`, `10`, `15` (seconds) | `8` |
 
+Saving any of them mid-race builds a new decoder, which takes the race over
+(`carry_over`): the clock runs on, and a split still showing comes off when its
+own hold ends.
+
 ## ARES 21 GP output (doc 0100.064 §2)
 
 Connector: IF-ARES GP, Sub-D 9 F — pin 3 TxD+, pin 7 TxD−, pin 8 GND (pins 2/6 RxD±,

@@ -185,6 +185,29 @@ class QuantumDecoder(ConsoleDecoder):
     def set_seed_times(self, times: dict) -> None:
         self.lane_seed_times = dict(times)
 
+    def carry_over(self, prev: ConsoleDecoder) -> None:
+        """Take the race over too. A save mid-race (a new split hold, say) rebuilds
+        the decoder, and an OSM6 console never repeats a start or a touch, nor sends
+        a clock: a blank decoder would stop the clock, leave every split showing and
+        let no finish stop its lane. Not from a decoder on another clock, a replay's
+        (`ConsoleDecoder.clock`): that race is the recording's.
+        """
+        super().carry_over(prev)
+        if not isinstance(prev, QuantumDecoder) or prev.clock is not self.clock:
+            return
+        self.lane_times = dict(prev.lane_times)
+        self.lane_places = dict(prev.lane_places)
+        self.lane_running = dict(prev.lane_running)
+        self.lane_splits = dict(prev.lane_splits)
+        self._race_active = prev._race_active
+        self._started_at = prev._started_at
+        self._clock_sent = prev._clock_sent
+        self._racing = set(prev._racing)
+        self._held = dict(prev._held)
+        self._at_split = set(prev._at_split)
+        self._dd_lanes = prev._dd_lanes
+        self._pending_pt1 = prev._pending_pt1
+
     def get_lane_time(self, lane_idx: int) -> str:
         return self.lane_times.get(lane_idx, "")
 

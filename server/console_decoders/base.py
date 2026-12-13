@@ -315,6 +315,18 @@ class ConsoleDecoder(ABC):
         """
         self._heat_lanes = frozenset(int(n) for n in lanes)
 
+    def carry_over(self, prev: "ConsoleDecoder") -> None:
+        """Take over from *prev*, the decoder this one replaces when Settings → Timing
+        is saved: the heat the boards show, its seed times and its lanes, which a
+        console may not announce again (the manual console never does).
+
+        A decoder whose race no console repeats takes that over too, from one of its
+        own kind: the OSM6 one, which runs its own clock (quantum.py).
+        """
+        self.last_event_sent = getattr(prev, "last_event_sent", (0, 0))
+        self.set_seed_times(getattr(prev, "lane_seed_times", {}))
+        self.set_heat_lanes(getattr(prev, "_heat_lanes", ()))
+
     def lanes_to_start(self) -> list[int]:
         """The lanes a whole-pool start puts in the water.
 

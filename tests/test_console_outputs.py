@@ -129,7 +129,7 @@ class _Form(dict):
         return [] if v is None else [v]
 
 
-def _post(monkeypatch, form, console="cts_sys6"):
+def _post(monkeypatch, form, console="cts_sys6", decoder=None):
     import asyncio
 
     from routes import settings as settings_route
@@ -139,7 +139,9 @@ def _post(monkeypatch, form, console="cts_sys6"):
     monkeypatch.setitem(state.settings, "console_type", console)
     monkeypatch.setitem(state.settings, "console_options", {})
     monkeypatch.setattr(state, "_decoder_console_type", console)
-    monkeypatch.setattr(state, "_decoder", make_decoder(console, state.settings))
+    monkeypatch.setattr(
+        state, "_decoder", decoder or make_decoder(console, state.settings)
+    )
     with contextlib.suppress(Exception):
         asyncio.run(
             settings_route.route_settings(
@@ -184,6 +186,31 @@ def test_an_option_is_saved_for_its_console_and_rebuilds_the_decoder(monkeypatch
         "ares21_unt4": {"scb_line_mode": "lane"}
     }
     assert cast(SwissScoreboardDecoder, state._decoder).rank_mode is False
+
+
+def test_a_save_mid_race_hands_an_osm6_race_to_the_new_decoder(monkeypatch):
+    """A new split hold mid-race rebuilds the decoder; the race goes with it."""
+    monkeypatch.setitem(state.settings, "num_lanes", 10)
+    racing = make_decoder("ares21_gp_osm6", state.settings)
+    assert isinstance(racing, QuantumDecoder)
+    for packet in _osm6_start(b"??"):
+        racing.feed(packet)
+    _post(
+        monkeypatch,
+        {
+            "console_model": "ARES 21 (Swiss Timing Omega)",
+            "console_type": "ares21_gp_osm6",
+            "console_opt_osm6_split_hold": "5",
+        },
+        console="ares21_gp_osm6",
+        decoder=racing,
+    )
+    new = state._decoder
+    assert isinstance(new, QuantumDecoder) and new is not racing
+    assert new._hold == 5.0
+    assert new._started_at == racing._started_at is not None
+    assert new.lane_running == racing.lane_running
+    assert new.last_event_sent == (3, 2)
 
 
 def test_option_fields_of_the_previous_console_are_ignored(monkeypatch):
