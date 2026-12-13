@@ -98,8 +98,8 @@ class QuantumDecoder(ConsoleDecoder):
             label="Lane digit 0",
             choices=(("10", "Lane 10"), ("ignore", "Ignore")),
             default="10",
-            help="The lane is one character; 0 is usually lane 10. Unconfirmed "
-            "for this console.",
+            help="The lane is one character; 0 is lane 10 on an ARES 21. "
+            "Unconfirmed on other consoles.",
         ),
         DecoderOption(
             key="osm6_split_hold",
