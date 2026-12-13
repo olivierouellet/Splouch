@@ -234,7 +234,8 @@ Everything is proportional on both sides; there are no absolute pixel sizes in t
 
 | Aspect | `/live` | Qt board | Status |
 | --- | --- | --- | --- |
-| striping | lane 1 = odd = `row_odd` | same | match |
+| striping | the top row = odd = `row_odd`, whichever lane it holds | same | match |
+| lane order | starts at Displays → Appearance's `board_lane_direction`; `?lanes=up` / `down` in the address, else the reader's flip, kept per meet in the browser (`lanes.js`, docs/app.md `L-26`), from a button that shows only on input | its own `lane_direction`, set per TV under Displays → TVs; no control on the screen | **intentional** — a browser has a mouse to hand and no TVs entry; a TV has neither |
 | row text size | 5vh, fixed | `_FONT_MAIN` = 52% of the row height, as a **ceiling** | **intentional** — `FitLabel` shrinks from there so a long name stays complete |
 | header text size | 3vh — 60% of the row text | `_FONT_HEADER` = 62% of a header row that is half a lane row = 60% | match |
 | overflow | clipped mid-glyph | shrink, then elide with `…` below 10px | **intentional** — the reason the display stopped being a web page |

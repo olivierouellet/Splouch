@@ -567,3 +567,78 @@ tr.podium-silver td {
 tr.podium-bronze td {
     background-color: var(--color-podium-bronze) !important;
 }
+
+/* ── Lane order button (docs/app.md `L-26`, shared/static/js/lanes.js) ────────
+   Two homes. `.lanes-fixed` sits at the end of the header bar, in the `/mobile`
+   shell, as the apps put it in their top bar. `.lanes-hover` floats in a corner of
+   a board that may be a scoreboard on a wall: invisible, and out of the way of a
+   tap, until a mouse moves, a finger lands or a key is pressed. The cursor goes
+   with it. 44px square either way, the smallest target the phone pages use. The
+   arrows alone, as in the apps: the order now shown is in its spoken label. */
+.lanes-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--color-header-border);
+    border-radius: 8px;
+    background: var(--color-header-bg);
+    color: var(--color-header-label);
+    font-size: 22px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+.lanes-btn[hidden] {
+    display: none;
+}
+.lanes-btn svg {
+    flex: none;
+}
+.lanes-btn-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+.lanes-fixed {
+    flex: none;
+    align-self: center;
+    margin: 0 8px;
+}
+.lanes-hover {
+    position: fixed;
+    right: 2vw;
+    bottom: 2.5vh;
+    z-index: 900;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+        opacity 0.3s,
+        visibility 0s 0.3s;
+}
+.lanes-hover.lanes-awake {
+    opacity: 0.9;
+    visibility: visible;
+    transition:
+        opacity 0.3s,
+        visibility 0s;
+}
+.lanes-hover:focus-visible {
+    opacity: 1;
+    visibility: visible;
+}
+body.lanes-idle,
+body.lanes-idle * {
+    cursor: none;
+}
+@media (prefers-reduced-motion: reduce) {
+    .lanes-hover,
+    .lanes-hover.lanes-awake {
+        transition: none;
+    }
+}

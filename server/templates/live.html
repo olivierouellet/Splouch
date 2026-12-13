@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <title>Splouch</title>
 <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='css/timing_display.css') }}">
+<script src="/static/js/lanes.js"></script>
 <style>
 :root {
     --color-bg:            {{ theme_colors.bg }};
@@ -588,7 +589,7 @@ function mode_to_results() {
             </thead>
             <tbody>
                 {% for i in range(1, num_lanes + 1) %}
-                <tr class="{{ 'timing-row-odd' if i % 2 == 1 else 'timing-row-even' }}">
+                <tr id="row{{ i }}" class="{{ 'timing-row-odd' if i % 2 == 1 else 'timing-row-even' }}">
                     <td style="text-align:center;">{{ i + (first_lane | default(1)) - 1 }}</td>
                     <td class="lane-name-cell"><span id="lane_name{{ i }}" class="name-primary"></span><span id="lane_name_alt{{ i }}" class="name-sub"></span></td>
                     <td id="lane_club{{ i }}" style="text-align:left;"></td>
@@ -623,6 +624,23 @@ function mode_to_results() {
     /* Before the socket, never after: the connect burst starts arriving as soon as
        it opens and every frame in it writes to these. See `bind_dom`. */
     bind_dom();
+
+    /* The lane order (docs/app.md `L-26`, lanes.js): `?lanes=up|down` for a screen
+       set up for its stand, else the reader's choice for this meet, else the pool's
+       for TVs (Settings → Displays). Nobody uses this page with a pointer in hand,
+       so the button only shows while a mouse moves or a key is pressed. */
+    SplouchLanes.start({
+        rows: NUM_LANES,
+        firstLane: {{ first_lane | default(1) }},
+        pool: {{ board_lane_direction | default('up', true) | tojson }},
+        meet: {{ meet_uid | default('', true) | tojson }},
+        control: 'hover',
+        words: {{ {
+            'label': (t | default({})).lane_order or 'Lane order',
+            'value': (t | default({})).lane_order_value or '{first} to {last}',
+        } | tojson }},
+        onMove: build_scoreboard_bg
+    });
 
     var socket = splouchSocket('/ws/scoreboard');
     socket.on('connect', function() { reset_state(); stop_chrono(); });

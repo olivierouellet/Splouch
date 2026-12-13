@@ -31,6 +31,10 @@ body:not(.has-results) .timing-content { display: none; }
 body.has-results #waiting               { display: none; }
 {% endblock %}
 
+{# Off until a snapshot says the list is in lane order: a ranking has no lane to
+   turn around (docs/app.md `R-06`, `L-26`). #}
+{% block lanes_options %}enabled: false,{% endblock %}
+
 {% block body_extra %}
 {# `waiting_results` is a [mobile] string, not a [labels] one — the cloud used to
    read it off `labels`, where it never existed, and so always showed English. #}
@@ -113,6 +117,10 @@ function renderResults(d) {
         var row = laneMode ? parseInt(r.channel, 10) - FIRST_LANE + 1 : idx + 1;
         if (row >= 1 && row <= NUM_LANES) byRow[row] = r;
     });
+
+    /* The reader's lane order turns a lane-ordered list, and leaves a ranking
+       alone (`L-26`); the button comes and goes with it. */
+    SplouchLanes.enable(laneMode);
 
     reset_times();
     for (var i = 1; i <= NUM_LANES; i++) {

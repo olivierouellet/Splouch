@@ -135,6 +135,11 @@ privacy_policy           = "Política de privacidad"
 spoken_laps              = "Largos"
 offline                  = "Solo horario"
 
+# El botón de orden de calles de los marcadores (docs/app.md `L-26`): su nombre y el orden
+# que muestra, la calle de arriba primero.
+lane_order       = "Orden de calles"
+lane_order_value = "{first} a {last}"
+
 # La página de destino del código QR (`GET /add`, docs/app.md `P-16`). Solo la lee un
 # teléfono que no tiene la aplicación — el que la tiene nunca llega aquí, el sistema
 # abrió la aplicación — así que el texto ofrece la tienda y nunca finge ser la

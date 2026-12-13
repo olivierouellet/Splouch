@@ -56,6 +56,12 @@ def route_live(request: Request):
         test_background="test" in request.query_params,
         carousel_images=carousel_images,
         carousel_interval=int(state.settings.get("carousel_interval", 10)),
+        # The lane order (docs/app.md `L-26`): this page is a TV, so it starts
+        # from the pool's order for TVs, not the phones' `lane_direction`. A
+        # reader's flip is kept per meet; `t` names the button.
+        board_lane_direction=state.settings.get("board_lane_direction", "up"),
+        meet_uid=state.meet_uid(),
+        t=state._mobile_strings(),
         theme_fonts={
             **state.DEFAULT_THEME_FONTS,
             **state.settings.get("theme_fonts", {}),
@@ -73,6 +79,8 @@ def route_live_mobile(request: Request):
         request,
         "live-mobile.html",
         num_lanes=int(state.settings.get("num_lanes", 8)),
+        # What a reader's lane order is kept under (docs/app.md `L-26`).
+        meet_uid=state.meet_uid(),
         theme_fonts={
             **state.DEFAULT_THEME_FONTS,
             **state.settings.get("theme_fonts", {}),
@@ -112,6 +120,7 @@ def route_results(request: Request):
         request,
         "results.html",
         num_lanes=int(state.settings.get("num_lanes", 8)),
+        meet_uid=state.meet_uid(),
         theme_colors={
             **state.DEFAULT_THEME_COLORS,
             **state.settings.get("theme_colors", {}),

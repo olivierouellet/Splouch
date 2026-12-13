@@ -135,6 +135,11 @@ privacy_policy           = "Politique de confidentialité"
 spoken_laps              = "Longueurs"
 offline                  = "Horaire seulement"
 
+# Le bouton d'ordre des couloirs des tableaux (docs/app.md `L-26`) : son nom, puis l'ordre
+# qu'il montre, le couloir du haut en premier.
+lane_order       = "Ordre des couloirs"
+lane_order_value = "{first} à {last}"
+
 # La page de redirection du code QR (`GET /add`, docs/app.md `P-16`). Lue seulement
 # par un téléphone qui n'a pas l'application — celui qui l'a n'arrive jamais ici, le
 # système a ouvert l'application — donc le texte propose la boutique sans jamais se

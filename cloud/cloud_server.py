@@ -330,6 +330,9 @@ def route_live(request: Request):
         # for, so `results.html` does not take this.
         show_laps=s.get("show_laps", False),
         lap_direction=s.get("lap_direction", "up"),
+        # The pool's lane order, the reader's until they flip it (docs/app.md
+        # `L-26`). Matches route_results.
+        lane_direction=s.get("lane_direction", "up"),
         # The reader's palette, not the meet's (docs/app.md `P-15`). Matches
         # route_results and route_schedule.
         **_client_palette(request),
@@ -371,6 +374,7 @@ def route_results(request: Request):
         show_delta=s.get("show_delta", True),
         show_position=s.get("show_position", True),
         show_podium=s.get("show_podium", True),
+        lane_direction=s.get("lane_direction", "up"),
         # The reader's order until they pick one in the picker (docs/app.md `P-23`).
         reader_order="place",
         t=_strings(_client_lang(request, meet), "mobile"),

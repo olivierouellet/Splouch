@@ -133,6 +133,11 @@ privacy_policy           = "Privacy policy"
 spoken_laps              = "Laps"
 offline                  = "Schedule only"
 
+# The lane order button on the boards (docs/app.md `L-26`): its name, then the order it
+# shows, top lane first.
+lane_order       = "Lane order"
+lane_order_value = "{first} to {last}"
+
 # The QR hand-off page (`GET /add`, docs/app.md `P-16`). Read only by a phone that
 # does not have the app — one with it never reaches this page, the OS opened the app
 # instead — so the words offer the store and never claim to be the app.

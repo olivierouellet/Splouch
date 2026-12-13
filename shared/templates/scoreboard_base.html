@@ -216,6 +216,7 @@ tr.still-water > td:first-child::after {
 {% block extra_style %}{% endblock %}
 </style>
 <script src="/static/js/count.js"></script>
+<script src="/static/js/lanes.js"></script>
 <script>
 var NUM_LANES = {{ num_lanes }};
 /* Row i shows lane i + FIRST_LANE - 1: 0 for a pool numbered from lane 0. */
@@ -1023,6 +1024,27 @@ function init() {
    stacking context. Fullscreen overlays belong here, as siblings of it, not inside. #}
 {% block body_end %}{% endblock %}
 <div class="background"></div>
+
+{# The reader's lane order (docs/app.md `L-26`, lanes.js), as soon as the rows exist
+   and before the socket fills them. In the `/mobile` shell (`shell=1`) the button
+   stays in the header, as in the apps; on its own the page may be a scoreboard on a
+   wall, and the button only shows while someone is using a mouse, a finger or keys.
+   The pool's order is Settings → Phones; on the Pi a meet is its `meet_uid`. #}
+<script>
+SplouchLanes.start({
+    {% block lanes_options %}{% endblock %}
+    rows: NUM_LANES,
+    firstLane: FIRST_LANE,
+    pool: {{ lane_direction | default('up', true) | tojson }},
+    meet: MEET_ID || {{ meet_uid | default('', true) | tojson }},
+    control: /[?&]shell=1(?:&|$)/.test(location.search) ? 'fixed' : 'hover',
+    header: document.querySelector('.timing-header-bar'),
+    words: {{ {
+        'label': (t | default({})).lane_order or 'Lane order',
+        'value': (t | default({})).lane_order_value or '{first} to {last}',
+    } | tojson }}
+});
+</script>
 
 <script>window.EVENT_VOCAB = {{ event_vocab | default({}, true) | tojson }};</script>
 <script src="/static/js/ws.js"></script>
