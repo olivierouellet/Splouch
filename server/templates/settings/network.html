@@ -136,7 +136,18 @@
                             <summary>{{ t.net_portal_title }}</summary>
                             <p class="mt-2 mb-2 text-body-secondary">{{ t.net_portal_intro }}</p>
                             <ol class="ps-3 mb-2">
-                                <li class="mb-1">{{ t.net_portal_step_accept }}</li>
+                                <li class="mb-1">{{ t.net_portal_step_accept }}
+                                    <details id="wifi-portal-tips" class="mt-1">
+                                        <summary>{{ t.net_portal_tip_title }}</summary>
+                                        <ul class="ps-3 mt-1 mb-0">
+                                            <li class="mb-1">{{ t.net_portal_tip_data }}</li>
+                                            <li class="mb-1">{{ t.net_portal_tip_rejoin }}</li>
+                                            <li class="mb-1">{{ t.net_portal_tip_http }}</li>
+                                            <li class="mb-1">{{ t.net_portal_tip_browser }}</li>
+                                            <li class="mb-1">{{ t.net_portal_tip_router }}</li>
+                                        </ul>
+                                    </details>
+                                </li>
                                 <li class="mb-1">{{ t.net_portal_step_find }}</li>
                                 <li class="mb-1">{{ t.net_portal_step_leave }}</li>
                                 <li class="mb-1">{{ t.net_portal_step_apply }}</li>
