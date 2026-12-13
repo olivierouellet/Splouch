@@ -1,14 +1,14 @@
 # Swiss Timing Omega — ARES 21
 
-> **GP — OSM6 checked on a live console:** two recordings off an ARES 21's GP port (December 2026). **The SCB outputs are not tested on real hardware:** implemented from Swiss Timing's protocol document (0100.064) and the ARES Swimming user manual. A recording of one heat (Settings → Test → Record, `.raw`) would confirm them.
+> **GP — OSM6 tested on a live console:** two recordings off an ARES 21's GP port (December 2026). **The SCB outputs are not tested on real hardware:** implemented from Swiss Timing's protocol document (0100.064) and the ARES Swimming user manual. A recording of one heat (Settings → Test → Record, `.raw`) would confirm them.
 
 The ARES 21 has three outputs on its IF-ARES interface. Pick the console, then the output you wired, in **Settings → Timing**.
 
-| Output (second menu) | Connector | ARES setting | Decoder |
-| --- | --- | --- | --- |
-| **SCB — Venus ERTD** | SCB | Configuration → Scoreboard → Kind: ERTD | Daktronics RTD (lines from offset 200) |
-| **SCB — UNT4 / Calypso / Piccolo / GALACTICA** | SCB | Kind: UNT4, Calypso, Piccolo or GALACTICA | Swiss Timing scoreboard lines (no event/heat) |
-| **GP — OSM6 data handling** | GP | DH output in OSM6 mode | OSM6, same as the Quantum |
+| Output (second menu) | Connector | ARES setting | Decoder | Status |
+| --- | --- | --- | --- | --- |
+| **SCB — Venus ERTD** | SCB | Configuration → Scoreboard → Kind: ERTD | Daktronics RTD (lines from offset 200) | Untested |
+| **SCB — UNT4 / Calypso / Piccolo / GALACTICA** | SCB | Kind: UNT4, Calypso, Piccolo or GALACTICA | Swiss Timing scoreboard lines (no event/heat) | Untested |
+| **GP — OSM6 data handling** | GP | DH output in OSM6 mode | OSM6, same as the Quantum | Tested |
 
 ERTD is the recommended output: it carries running time, event, heat and every result line. GP / OSM6 sends only the heat, the start and each touch, so Splouch runs the race clock itself from the start.
 

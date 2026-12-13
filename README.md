@@ -63,7 +63,8 @@ Swimmers, clubs and times are fictional (a bundled test recording).
 | Colorado Time Systems — Gen7 Serial, and Gen7 RS-485 outputs set to CTS Legacy / Daktronics RTD / Omega | ⚠️ Untested | [cts-gen7.md](docs/consoles/cts-gen7.md) |
 | Colorado Time Systems — Dolphin (via the Dolphin software, TCP/IP) | ⚠️ Untested | [dolphin.md](docs/consoles/dolphin.md) |
 | Daktronics Omnisport 2000 (J5 RTD, Ethernet, CTS modes, OMEGA) | ⚠️ Untested | [omnisport-2000.md](docs/consoles/omnisport-2000.md) |
-| Swiss Timing Omega — Ares 21 | ⚠️ Untested | [ares-21.md](docs/consoles/ares-21.md) |
+| Swiss Timing Omega — Ares 21, GP output (OSM6) | ✅ Tested | [ares-21.md](docs/consoles/ares-21.md) |
+| Swiss Timing Omega — Ares 21, SCB outputs (Venus ERTD, UNT4 / GALACTICA) | ⚠️ Untested | [ares-21.md](docs/consoles/ares-21.md) |
 | Swiss Timing Omega — Quantum | ⚠️ Untested | [quantum.md](docs/consoles/quantum.md) |
 | Seiko — PT-8000 | ⚠️ Untested | [seiko-pt8000.md](docs/consoles/seiko-pt8000.md) |
 | ALGE — TM-SWIM (video output) | ⚠️ Untested | [alge-tm-swim.md](docs/consoles/alge-tm-swim.md) |
@@ -194,7 +195,8 @@ Les trois derniers documents n'existent qu'en anglais.
 | Colorado Time Systems — Gen7 Serial, et sorties RS-485 Gen7 réglées sur CTS Legacy / Daktronics RTD / Omega | ⚠️ Non testée | [cts-gen7.md](docs/consoles/cts-gen7.md) |
 | Colorado Time Systems — Dolphin (via le logiciel Dolphin, TCP/IP) | ⚠️ Non testée | [dolphin.md](docs/consoles/dolphin.md) |
 | Daktronics Omnisport 2000 (J5 RTD, Ethernet, modes CTS, OMEGA) | ⚠️ Non testée | [omnisport-2000.md](docs/consoles/omnisport-2000.md) |
-| Swiss Timing Omega — Ares 21 | ⚠️ Non testée | [ares-21.md](docs/consoles/ares-21.md) |
+| Swiss Timing Omega — Ares 21, sortie GP (OSM6) | ✅ Testée | [ares-21.md](docs/consoles/ares-21.md) |
+| Swiss Timing Omega — Ares 21, sorties SCB (Venus ERTD, UNT4 / GALACTICA) | ⚠️ Non testée | [ares-21.md](docs/consoles/ares-21.md) |
 | Swiss Timing Omega — Quantum | ⚠️ Non testée | [quantum.md](docs/consoles/quantum.md) |
 | Seiko — PT-8000 | ⚠️ Non testée | [seiko-pt8000.md](docs/consoles/seiko-pt8000.md) |
 | ALGE — TM-SWIM (sortie vidéo) | ⚠️ Non testée | [alge-tm-swim.md](docs/consoles/alge-tm-swim.md) |

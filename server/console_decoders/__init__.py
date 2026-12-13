@@ -284,7 +284,7 @@ CONSOLES: list[ConsoleEntry] = [
         adapter="USB-to-RS485",
         wiring="IF-ARES GP connector: pin 3 → B+ (TxD+), pin 7 → A− (TxD−), pin 8 → GND",
         protocol="RS-485 · 9600 baud · 7-E-1 · OSM6",
-        tested=False,
+        tested=True,
         doc="ares-21.md",
         options={"serial_format": None, "lane_zero": None, "osm6_split_hold": None},
     ),
