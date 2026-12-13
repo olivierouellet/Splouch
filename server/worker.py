@@ -862,29 +862,57 @@ def _ingest_byte(c, buf):
 
 
 _IDLE_STEP = 0.01  # seconds — how often a quiet wire gives the decoder a turn
+_STALLED_STEPS = 100  # turns on a wall clock that has stopped, before giving up
 
 
-def _replay_wait(seconds, my_gen):
-    """Wait out a gap in a recording the way a quiet wire is waited out live.
+class _ReplayClock:
+    """A recording's own time while it plays: its timestamps, at the Test tab's speed.
+
+    The player waits on it for each packet, and the decoder keeps time on it
+    (`ConsoleDecoder.clock`): an OSM6 decoder runs its race clock and split holds
+    off it, so at 10x they keep the pace the touches come at. A change of speed
+    carries on from where the recording is, rather than jumping.
+    """
+
+    def __init__(self, at):
+        self._at = at  # the recording's time at `_wall`
+        self._wall = time.monotonic()
+        self.speed = state.in_speed
+
+    def __call__(self):
+        wall = time.monotonic()
+        if state.in_speed != self.speed:
+            self._at += self.speed * (wall - self._wall)
+            self._wall, self.speed = wall, state.in_speed
+        return self._at + self.speed * (wall - self._wall)
+
+
+def _replay_wait(until, clock, my_gen):
+    """Wait for *clock* to reach *until*, the way a quiet wire is waited out live.
 
     The live read loops give the decoder its idle turn (`_tick`) every 10 ms the
     wire is silent. A replay used to sleep through the same silence in one piece,
     and a decoder that keeps time itself — an OSM6 console sends no clock, so its
     decoder runs the race clock and ends each split hold — stood still until the
-    next packet: no clock at all, and every lap time on the board until the next
-    touch. Cut short when the worker is superseded; the steps are counted, so a
-    clock that never advances cannot hold the worker here either.
+    next packet. *clock* is the recording's (`_ReplayClock`), whose speed is read
+    at every step, so a new speed takes effect mid-gap; or the wall's
+    (`time.monotonic`), for a `.raw`'s pacing. Cut short when the worker is
+    superseded, or when the wall clock stops, so a stalled clock cannot hold the
+    worker here.
     """
-    end = time.time() + seconds
-    for _ in range(int(seconds / _IDLE_STEP) * 2 + 2):
-        if state._worker_gen != my_gen:
+    stalled, last = 0, time.monotonic()
+    while state._worker_gen == my_gen:
+        left = until - clock()
+        if left <= 0:
             return
         _drain_cmds()
         _tick()
-        left = end - time.time()
-        if left <= 0:
+        time.sleep(min(left / getattr(clock, "speed", 1.0), _IDLE_STEP))
+        now = time.monotonic()
+        stalled = stalled + 1 if now <= last else 0
+        if stalled >= _STALLED_STEPS:
             return
-        time.sleep(min(left, _IDLE_STEP))
+        last = now
 
 
 def _play_recording(session_file, my_gen):
@@ -892,63 +920,72 @@ def _play_recording(session_file, my_gen):
     with open(session_file, encoding="utf-8") as f:
         text = f.read()
     has_timestamps = bool(re.search(r"\[[0-9.]+\]", text))
-    start_time = None
+    # The recording's time, from its first timestamp on. The decoder keeps time on
+    # it while the recording plays; that decoder can be the live console's own (see
+    # `use_replay_decoder`), so it gets the wall clock back after.
+    clock = None
+    decoder = state._decoder
     delay = 0.0
 
-    while state._worker_gen == my_gen:
-        buf = []
-        # A blank line in a `.raw` is the end of a datagram (`_record_raw_boundary`).
-        for d in re.finditer(r"\[([0-9.]+)\]\s*|(\n[ \t]*\n)|([0-9a-fA-F]{2})", text):
-            if state._worker_gen != my_gen:
-                break
-            if d.group(1):
-                ts = float(d.group(1))
-                # Dispatch the line just read before pacing to this one. A `.serial`
-                # line is exactly one packet, so it is complete the moment the next
-                # timestamp appears — and this runs *before* the sleep below, so it
-                # lands at its own timestamp rather than this one.
-                #
-                # `_ingest_byte` alone cannot do it: a packet is flushed there by the
-                # arrival of the *next* packet's first byte, which is fine on a live
-                # wire where the next byte is milliseconds away and wrong on a
-                # recording, where it can be the whole gap. The event announcement
-                # sits at the top of every file with nothing after it until the race
-                # starts, so the board showed no event and no names until the first
-                # lane went active — eleven seconds of blank start list.
-                if buf:
-                    _handle_packet(buf)
-                    buf = []
-                if start_time is None:
-                    start_time = ts - state.in_speed * time.time()
+    try:
+        while state._worker_gen == my_gen:
+            buf = []
+            # A blank line in a `.raw` is the end of a datagram (`_record_raw_boundary`).
+            for d in re.finditer(
+                r"\[([0-9.]+)\]\s*|(\n[ \t]*\n)|([0-9a-fA-F]{2})", text
+            ):
+                if state._worker_gen != my_gen:
+                    break
+                if d.group(1):
+                    ts = float(d.group(1))
+                    # Dispatch the line just read before pacing to this one. A
+                    # `.serial` line is exactly one packet, so it is complete the
+                    # moment the next timestamp appears — and this runs *before* the
+                    # wait below, so it lands at its own timestamp rather than this one.
+                    #
+                    # `_ingest_byte` alone cannot do it: a packet is flushed there by
+                    # the arrival of the *next* packet's first byte, which is fine on
+                    # a live wire where the next byte is milliseconds away and wrong
+                    # on a recording, where it can be the whole gap. The event
+                    # announcement sits at the top of every file with nothing after it
+                    # until the race starts, so the board showed no event and no names
+                    # until the first lane went active — eleven seconds of blank start
+                    # list.
+                    if buf:
+                        _handle_packet(buf)
+                        buf = []
+                    if clock is None:
+                        clock = _ReplayClock(ts)
+                        decoder.clock = clock
+                    else:
+                        _replay_wait(ts, clock, my_gen)
+                    continue
+                if d.group(2):
+                    # End of a recorded datagram: its packet is complete.
+                    if buf:
+                        _handle_packet(buf)
+                        buf = []
+                    continue
+                buf = _ingest_byte(int(d.group(3), 16), buf)
+                # Byte-rate pacing is for a `.raw`, which has no time of its own. On
+                # a `.serial` the timestamps already did it: pacing it a second time
+                # here made a console clock sent every 0.1s arrive late, then two at
+                # once, and the board re-based backwards on each late frame.
+                if has_timestamps:
+                    continue
+                if delay > 0.1:
+                    delay = 0
+                    _replay_wait(time.monotonic() + 0.1, time.monotonic, my_gen)
                 else:
-                    delay = ts - state.in_speed * time.time() - start_time
-                    if delay > 0:
-                        _replay_wait(delay, my_gen)
-                continue
-            if d.group(2):
-                # End of a recorded datagram: its packet is complete.
-                if buf:
-                    _handle_packet(buf)
-                    buf = []
-                continue
-            buf = _ingest_byte(int(d.group(3), 16), buf)
-            # Byte-rate pacing is for a `.raw`, which has no time of its own. On a
-            # `.serial` the timestamps already did it, and `delay` still holds the
-            # gap just slept: anything over 0.1s slept a second time here, so a
-            # console clock sent every 0.1s arrived late, then two at once, and the
-            # board re-based backwards on each late frame.
+                    delay += 1 / 720.0
+            # The last packet of the file has no successor to flush it either.
+            if buf and state._worker_gen == my_gen:
+                _handle_packet(buf)
             if has_timestamps:
-                continue
-            if delay > 0.1:
-                delay = 0
-                _replay_wait(0.1, my_gen)
-            else:
-                delay += 1 / 720.0
-        # The last packet of the file has no successor to flush it either.
-        if buf and state._worker_gen == my_gen:
-            _handle_packet(buf)
-        if has_timestamps:
-            break
+                break
+    finally:
+        if clock is not None and decoder.clock is clock:
+            del decoder.clock
 
 
 def _run_test_session(session_file, my_gen):

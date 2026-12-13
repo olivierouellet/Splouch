@@ -1,4 +1,6 @@
+import time
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TypeIs
 
@@ -126,6 +128,13 @@ class ConsoleDecoder(ABC):
         software to the next heat. Returns an update dict like `feed`; default none.
         """
         return {}
+
+    #: Where a decoder that keeps time reads it from, in seconds: `time.monotonic` on
+    #: a live wire. A replay in the Test tab puts the recording's own time here while
+    #: it plays (`worker._ReplayClock`), so a race clock or a hold keeps the replay's
+    #: speed, not the wall's. Read it as `self.clock()`; a test sets it to move time
+    #: by hand.
+    clock: Callable[[], float] = time.monotonic
 
     #: Decoding choices this decoder cannot make from the wire alone — see
     #: `DecoderOption`. Read off the class, like `requires_serial`.

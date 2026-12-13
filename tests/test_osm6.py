@@ -63,7 +63,7 @@ def _racing(lanes=(4, 5), **cfg) -> tuple[QuantumDecoder, _Clock]:
     """A decoder just past the start of a heat swum in *lanes*, and its clock."""
     clock = _Clock()
     d = QuantumDecoder({"num_lanes": 10, **cfg})
-    d._clock = clock
+    d.clock = clock
     _feed(d, _pair("0"))
     d.set_heat_lanes(lanes)  # the app layer, on the heat's `event_changed`
     _feed(d, _START)
@@ -76,7 +76,7 @@ def _racing(lanes=(4, 5), **cfg) -> tuple[QuantumDecoder, _Clock]:
 def test_the_start_starts_the_clock_and_each_tenth_is_sent():
     clock = _Clock()
     d = QuantumDecoder({"num_lanes": 10})
-    d._clock = clock
+    d.clock = clock
     _feed(d, _pair("0"))
     assert d.tick() == {}, "readied is not started"
     started = _feed(d, _START)
@@ -143,7 +143,7 @@ def test_the_hold_is_the_operators_choice(console):
     d = make_decoder(console, settings)
     assert isinstance(d, QuantumDecoder)
     clock = _Clock()
-    d._clock = clock
+    d.clock = clock
     _feed(d, _pair("0"), _START, _pair("2", "I", "4", "2", "1", "29.63"))
     clock.t += 4.9375
     assert "lane_time4" not in d.tick()
@@ -277,7 +277,7 @@ def test_a_replay_gives_the_decoder_its_idle_turns(idle, monkeypatch):
     gap in one piece, and an OSM6 decoder's clock stood still until the next touch."""
     ticks = []
     monkeypatch.setattr(worker, "_tick", lambda: ticks.append(idle.t))
-    worker._replay_wait(0.5, 1)
+    worker._replay_wait(0.5, idle.monotonic, 1)
     assert idle.t == pytest.approx(0.5)
     assert 50 <= len(ticks) <= 52
 
@@ -288,7 +288,7 @@ def test_a_superseded_replay_stops_waiting(idle, monkeypatch):
             state._worker_gen = 2  # the operator stopped it, or started another
 
     monkeypatch.setattr(worker, "_tick", tick)
-    worker._replay_wait(3600, 1)
+    worker._replay_wait(3600, idle.monotonic, 1)
     assert idle.t == pytest.approx(1.0, abs=0.02)
 
 
@@ -296,8 +296,38 @@ def test_a_clock_that_stands_still_cannot_hold_a_replay(idle, monkeypatch):
     ticks = []
     monkeypatch.setattr(worker, "_tick", lambda: ticks.append(idle.t))
     monkeypatch.setattr(idle, "sleep", lambda seconds: None)
-    worker._replay_wait(0.5, 1)
-    assert 50 <= len(ticks) <= 102
+    worker._replay_wait(0.5, idle.monotonic, 1)
+    assert 0 < len(ticks) <= worker._STALLED_STEPS
+
+
+def test_the_recordings_clock_keeps_the_replay_speed_and_never_jumps(idle, monkeypatch):
+    """At 10x ten seconds of the recording pass in each second, and a new speed
+    carries on from where the recording is: the old player's clock jumped."""
+    monkeypatch.setattr(state, "in_speed", 10.0, raising=False)
+    clock = worker._ReplayClock(1000.0)
+    idle.t += 0.5
+    assert clock() == pytest.approx(1005.0)
+    state.in_speed = 1.0
+    assert clock() == pytest.approx(1005.0)
+    idle.t += 2.0
+    assert clock() == pytest.approx(1007.0)
+
+
+def test_a_gap_is_waited_out_at_the_speed_of_the_moment(idle, monkeypatch):
+    """Thirty seconds of recording at 10x, slowed to 1x a second in: ten seconds
+    went by at 10x, the other twenty take twenty, give or take the 10 ms step in
+    which the new speed is noticed. The old player waited the gap's length in wall
+    seconds whatever the speed: at 10x the first gap played at 1x, then everything
+    after it at once."""
+
+    def tick():
+        if idle.t >= 1.0:
+            state.in_speed = 1.0
+
+    monkeypatch.setattr(worker, "_tick", tick)
+    monkeypatch.setattr(state, "in_speed", 10.0, raising=False)
+    worker._replay_wait(30.0, worker._ReplayClock(0.0), 1)
+    assert idle.t == pytest.approx(21.0, abs=0.1)
 
 
 def _serial(pairs) -> str:
@@ -310,11 +340,13 @@ def _serial(pairs) -> str:
     return "\n".join(lines) + "\n"
 
 
+@pytest.mark.parametrize("speed", [1.0, 10.0])
 def test_a_replayed_heat_shows_the_clock_the_split_hold_and_the_deltas(
-    idle, monkeypatch, tmp_path
+    idle, monkeypatch, tmp_path, speed
 ):
     """The whole path a recording takes in the Test tab, on lanes 4 and 5, each
-    seeded 1:20.00 in the meet file."""
+    seeded 1:20.00 in the meet file. At 10x it plays in a tenth of the time, and
+    the chrono and the hold read as at 1x: both run on the recording's time."""
     frames = []
     finished_at = []
     monkeypatch.setattr(
@@ -342,7 +374,7 @@ def test_a_replayed_heat_shows_the_clock_the_split_hold_and_the_deltas(
         ("meet", state._Meet()),
         ("board", {}),
         ("update", {}),
-        ("in_speed", 1.0),
+        ("in_speed", speed),
         ("_running_lanes", set()),
         ("_results_prev_race_finished", False),
         ("_last_results_snapshot", {}),
@@ -353,7 +385,6 @@ def test_a_replayed_heat_shows_the_clock_the_split_hold_and_the_deltas(
         monkeypatch.setattr(state, name, value, raising=False)
     decoder = make_decoder("ares21_gp_osm6", state.settings)
     assert isinstance(decoder, QuantumDecoder)
-    decoder._clock = idle.monotonic
     monkeypatch.setattr(state, "_decoder", decoder, raising=False)
 
     session = tmp_path / "osm6.serial"
@@ -370,6 +401,7 @@ def test_a_replayed_heat_shows_the_clock_the_split_hold_and_the_deltas(
         )
     )
     worker._play_recording(str(session), 1)
+    assert "clock" not in vars(decoder), "the decoder kept the recording's clock"
 
     def first(predicate, after=-1.0):
         return next((t, f) for t, f in frames if t > after and predicate(f))
@@ -377,13 +409,15 @@ def test_a_replayed_heat_shows_the_clock_the_split_hold_and_the_deltas(
     started, _ = first(lambda f: f.get("running_time") == "0.00")
     # The clock between packets: the board's, at the start's tenths.
     ten, _ = first(lambda f: f.get("running_time") == "10.00")
-    assert ten - started == pytest.approx(10.0, abs=0.02)
+    assert ten - started == pytest.approx(10.0 / speed, abs=0.02)
 
     split_at, split = first(lambda f: f.get("lane_time4") == "29.63")
     assert split["lane_at_split4"] is True
     assert "lane_delta4" not in split, "a split is no result to measure"
+    # The chrono at the touch: the recording's 29.7 s since the start, at any speed.
+    assert float(split["running_time"]) == pytest.approx(29.7, abs=0.1)
     back_at, back = first(lambda f: "lane_running4" in f, after=split_at)
-    assert back_at - split_at == pytest.approx(8.0, abs=0.02)
+    assert back_at - split_at == pytest.approx(8.0 / speed, abs=0.02)
     assert (back["lane_time4"], back["lane_running4"]) == ("", True)
     assert back["lane_at_split4"] is False
 
@@ -391,6 +425,7 @@ def test_a_replayed_heat_shows_the_clock_the_split_hold_and_the_deltas(
     assert win["lane_delta_seconds5"] == -1.31
     assert win["lane_delta_better5"] is True
     last_at, last = first(lambda f: f.get("lane_time4") == "1:19.42")
+    assert last_at == pytest.approx(84.47 / speed, abs=0.02)
     assert last["lane_delta_seconds4"] == -0.58
     assert not [t for t, f in frames if t > last_at and "running_time" in f]
     # The heat is over once, at its last touch: not with both lanes at the wall.

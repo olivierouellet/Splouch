@@ -244,11 +244,15 @@ time packets only arrive on touchpad hits.
 
 So the decoder runs the race clock itself, from the moment the start message
 arrives. It sends `running_time` at each new tenth, from `tick()` (the worker's
-idle turn every 10 ms; a replay in the Test tab gets the same turns), and in every
-frame that starts or stops a lane, which the cloud forwards whatever its throttle
-(docs/api.md §5.1). It stops when the last swimmer the start put in the water has
-finished, or at a reset. Against both ARES 21 recordings it stayed within 0.05 s
-of the console's own touch times, the jitter of the messages themselves.
+idle turn every 10 ms), and in every frame that starts or stops a lane, which the
+cloud forwards whatever its throttle (docs/api.md §5.1). It stops when the last
+swimmer the start put in the water has finished, or at a reset. Against both
+ARES 21 recordings it stayed within 0.05 s of the console's own touch times, the
+jitter of the messages themselves.
+
+A replay in the Test tab gives the decoder the same idle turns, and its own clock
+(`ConsoleDecoder.clock`): the recording's time, at the replay's speed. So the race
+clock and the split holds keep pace with the touches at 10x as at 1x.
 
 The pool board an ARES 21 drives stops its clock at the winner's touch and holds
 it for a few seconds. The decoder does not: the clock runs on for the swimmers

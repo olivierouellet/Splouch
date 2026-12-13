@@ -1,6 +1,3 @@
-import time
-from collections.abc import Callable
-
 from .base import ConsoleDecoder, DecoderOption, SerialConfig, serial_from
 from .utils import first_lane_of, lane_digit_row
 
@@ -134,8 +131,7 @@ class QuantumDecoder(ConsoleDecoder):
         self._race_active = False
         self.lane_seed_times: dict[int, str] = {}
 
-        # The race clock: when the start came, on `_clock`, and the last tenth sent.
-        self._clock: Callable[[], float] = time.monotonic
+        # The race clock: when the start came, on `clock()`, and the last tenth sent.
         self._started_at: float | None = None
         self._clock_sent = -1
         # Lanes the start put in the water that have not finished: the clock runs
@@ -361,7 +357,7 @@ class QuantumDecoder(ConsoleDecoder):
         if self._race_active:
             return
         self._race_active = True
-        self._started_at = self._clock()
+        self._started_at = self.clock()
         self._clock_sent = -1
         # Only lanes with a swimmer: an empty one never touches, and would
         # hold race_finished() False for good — see set_heat_lanes.
@@ -404,7 +400,7 @@ class QuantumDecoder(ConsoleDecoder):
         if lap:
             self.lane_splits[lane] = lap
             updates[f"lane_splits{lane}"] = lap
-        self._held[lane] = self._clock() + self._hold
+        self._held[lane] = self.clock() + self._hold
         if self.lane_running.get(lane):
             self.lane_running[lane] = False
             updates[f"lane_running{lane}"] = False
@@ -451,7 +447,7 @@ class QuantumDecoder(ConsoleDecoder):
         the console says nothing when it does."""
         if not self._held:
             return
-        now = self._clock()
+        now = self.clock()
         for lane, until in list(self._held.items()):
             if now < until:
                 continue
@@ -474,7 +470,7 @@ class QuantumDecoder(ConsoleDecoder):
         """
         if self._started_at is None or not (self._race_active and self._racing):
             return
-        elapsed = max(0, int((self._clock() - self._started_at) * 100))
+        elapsed = max(0, int((self.clock() - self._started_at) * 100))
         tenth = elapsed - elapsed % _CLOCK_STEP
         moved = any(k.startswith("lane_running") for k in updates)
         if tenth != self._clock_sent or moved:
