@@ -274,6 +274,103 @@ def test_mac_set_targets_the_active_wifi_profile_by_uuid(monkeypatch):
     assert up == [["con", "up", "0f00-uuid"]]
 
 
+def test_mac_set_on_a_root_profile_goes_through_the_script(monkeypatch):
+    """A profile made as root (Imager, raspi-config): nmcli refuses the service
+    user, so root's script makes the change; the reconnect stays unprivileged."""
+    nm, sudo = [], []
+
+    def fake_nmcli(*args, timeout=8):
+        nm.append(list(args))
+        if args[:2] == ("-t", "-f"):
+            return subprocess.CompletedProcess(args, 0, "0f00-uuid:802-11-wireless\n")
+        if args[:2] == ("con", "mod"):
+            return subprocess.CompletedProcess(
+                args,
+                10,
+                "",
+                "Error: Failed to modify connection: insufficient privileges",
+            )
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    def fake_run(cmd, timeout=6):
+        sudo.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(network, "_nmcli", fake_nmcli)
+    monkeypatch.setattr(network, "_run", fake_run)
+    assert network._wifi_mac_set("3a-bb-cc-dd-ee-01") == {"ok": True}
+    assert len(sudo) == 1 and sudo[0][:2] == ["sudo", "-n"]
+    assert sudo[0][2].endswith("wifi-mac.sh")
+    assert sudo[0][3:] == ["0f00-uuid", "3A:BB:CC:DD:EE:01"]
+    assert ["con", "up", "0f00-uuid"] in nm
+
+
+def test_mac_set_reports_nmcli_when_the_script_is_not_granted(monkeypatch):
+    """A Pi not reinstalled since the script came: no sudo rule for it."""
+
+    def fake_nmcli(*args, timeout=8):
+        if args[:2] == ("-t", "-f"):
+            return subprocess.CompletedProcess(args, 0, "0f00-uuid:802-11-wireless\n")
+        return subprocess.CompletedProcess(args, 10, "", "insufficient privileges")
+
+    monkeypatch.setattr(network, "_nmcli", fake_nmcli)
+    monkeypatch.setattr(
+        network,
+        "_run",
+        lambda cmd, timeout=6: subprocess.CompletedProcess(
+            cmd, 1, "", "sudo: a password is required"
+        ),
+    )
+    r = network._wifi_mac_set("3A:BB:CC:DD:EE:01")
+    assert r.status_code == 500
+    assert b"a password is required" in r.body
+
+
+WIFI_UUID = "6f1c2d3e-4a5b-4c6d-8e7f-0123456789ab"
+
+
+@pytest.mark.parametrize(
+    ("args", "rc"),
+    [
+        ([WIFI_UUID, "3A:BB:CC:DD:EE:01"], 0),
+        ([WIFI_UUID, ""], 0),
+        ([WIFI_UUID, "3a:bb:cc:dd:ee:01"], 2),
+        ([WIFI_UUID, "3A:BB:CC:DD:EE:01 ipv4.dns"], 2),
+        ([WIFI_UUID, "--help"], 2),
+        (["splouch-eth", "3A:BB:CC:DD:EE:01"], 2),
+        (["0f00-uuid", ""], 2),
+        ([WIFI_UUID], 2),
+        ([WIFI_UUID, "3A:BB:CC:DD:EE:01", "ipv4.dns", "1.1.1.1"], 2),
+        (["1" + WIFI_UUID[1:], ""], 2),  # not a Wi-Fi profile, per the fake nmcli
+    ],
+)
+def test_the_mac_script_lets_only_a_wifi_uuid_and_a_mac_through(tmp_path, args, rc):
+    script = Path(network.__file__).parents[2] / "install" / "scripts" / "wifi-mac.sh"
+    src = script.read_text(encoding="utf-8").replace('"$(id -u)"', "0")
+    fake = tmp_path / "nmcli"
+    fake.write_text(
+        "#!/bin/sh\n"
+        f'if [ "$1" = -g ]; then [ "$5" = {WIFI_UUID} ] && echo 802-11-wireless || '
+        "echo 802-3-ethernet; exit 0; fi\n"
+        'echo "nmcli $*"\n',
+        encoding="utf-8",
+    )
+    fake.chmod(0o755)
+    test_script = tmp_path / "wifi-mac.sh"
+    test_script.write_text(src, encoding="utf-8")
+    r = subprocess.run(
+        ["bash", str(test_script), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"},
+    )
+    assert r.returncode == rc, r.stderr
+    if rc == 0:
+        mod = f"nmcli connection modify {WIFI_UUID} 802-11-wireless.cloned-mac-address"
+        assert f"{mod} {args[1]}".rstrip() in r.stdout
+
+
 def test_mac_reset_clears_the_borrowed_address(monkeypatch):
     runs = _nmcli_recorder(monkeypatch)
     assert network._wifi_mac_set("") == {"ok": True}
@@ -1097,5 +1194,6 @@ def test_the_script_lets_only_a_country_code_through(tmp_path, code, rc):
 def test_the_installer_installs_and_grants_the_script():
     src = (Path(network.__file__).parents[2] / "install" / "install.sh").read_text()
     loop = re.search(r"for _script in ([^;]+); do", src)
-    assert loop and "wifi-country.sh" in loop.group(1).split()
+    assert loop and {"wifi-country.sh", "wifi-mac.sh"} <= set(loop.group(1).split())
     assert "$PRIV_DIR/wifi-country.sh *" in src
+    assert "$PRIV_DIR/wifi-mac.sh *" in src

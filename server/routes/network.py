@@ -1032,8 +1032,13 @@ def _wifi_mac_set(text):
         uuid = _active_wifi_uuid()
         if not uuid:
             return JSONResponse({"error": "Not connected to Wi-Fi"}, status_code=400)
-        # Unprivileged, like /wifi_connect, which created this profile.
+        # Unprivileged works on a profile /wifi_connect made. One made as root
+        # (Raspberry Pi Imager, raspi-config, the desktop) answers "insufficient
+        # privileges": root's script then makes the change.
         r = _nmcli("con", "mod", uuid, "802-11-wireless.cloned-mac-address", mac or "")
+        if r.returncode != 0:
+            script = paths.privileged_script("wifi-mac.sh")
+            r = _run(["sudo", "-n", script, uuid, mac or ""], timeout=15) or r
         if r.returncode != 0:
             return JSONResponse(
                 {"error": (r.stderr or r.stdout).strip() or "nmcli error"},
