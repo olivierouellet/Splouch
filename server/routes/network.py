@@ -1032,20 +1032,18 @@ def _wifi_mac_set(text):
         uuid = _active_wifi_uuid()
         if not uuid:
             return JSONResponse({"error": "Not connected to Wi-Fi"}, status_code=400)
-        # Unprivileged works on a profile /wifi_connect made. One made as root
-        # (Raspberry Pi Imager, raspi-config, the desktop) answers "insufficient
-        # privileges": root's script then makes the change.
+        # Change, then reconnect: the new address only takes effect on a fresh
+        # association. Unprivileged works where NetworkManager lets the service
+        # user. Where it doesn't — a profile made as root (Raspberry Pi Imager,
+        # raspi-config, the desktop) answers "insufficient privileges", and some
+        # Pis refuse it `con up` ("Not authorized to control networking") — root's
+        # script does both.
         r = _nmcli("con", "mod", uuid, "802-11-wireless.cloned-mac-address", mac or "")
+        if r.returncode == 0:
+            r = _nmcli("con", "up", uuid, timeout=30)
         if r.returncode != 0:
             script = paths.privileged_script("wifi-mac.sh")
-            r = _run(["sudo", "-n", script, uuid, mac or ""], timeout=15) or r
-        if r.returncode != 0:
-            return JSONResponse(
-                {"error": (r.stderr or r.stdout).strip() or "nmcli error"},
-                status_code=500,
-            )
-        # The new address only takes effect on a fresh association.
-        r = _nmcli("con", "up", uuid, timeout=30)
+            r = _run(["sudo", "-n", script, uuid, mac or ""], timeout=45) or r
         if r.returncode != 0:
             return JSONResponse(
                 {"error": (r.stderr or r.stdout).strip() or "nmcli error"},

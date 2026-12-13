@@ -274,22 +274,29 @@ def test_mac_set_targets_the_active_wifi_profile_by_uuid(monkeypatch):
     assert up == [["con", "up", "0f00-uuid"]]
 
 
-def test_mac_set_on_a_root_profile_goes_through_the_script(monkeypatch):
-    """A profile made as root (Imager, raspi-config): nmcli refuses the service
-    user, so root's script makes the change; the reconnect stays unprivileged."""
+@pytest.mark.parametrize(
+    ("refused", "message"),
+    [
+        ("mod", "Error: Failed to modify connection: insufficient privileges"),
+        (
+            "up",
+            "Error: Connection activation failed: Not authorized to control networking.",
+        ),
+    ],
+)
+def test_mac_set_goes_through_the_script_when_nmcli_refuses(
+    monkeypatch, refused, message
+):
+    """A profile made as root (Imager, raspi-config) refuses the change; some Pis
+    refuse the service user the reconnect too. Root's script then does both."""
     nm, sudo = [], []
 
     def fake_nmcli(*args, timeout=8):
         nm.append(list(args))
         if args[:2] == ("-t", "-f"):
             return subprocess.CompletedProcess(args, 0, "0f00-uuid:802-11-wireless\n")
-        if args[:2] == ("con", "mod"):
-            return subprocess.CompletedProcess(
-                args,
-                10,
-                "",
-                "Error: Failed to modify connection: insufficient privileges",
-            )
+        if args[:2] == ("con", refused):
+            return subprocess.CompletedProcess(args, 10, "", message)
         return subprocess.CompletedProcess(args, 0, "", "")
 
     def fake_run(cmd, timeout=6):
@@ -302,7 +309,8 @@ def test_mac_set_on_a_root_profile_goes_through_the_script(monkeypatch):
     assert len(sudo) == 1 and sudo[0][:2] == ["sudo", "-n"]
     assert sudo[0][2].endswith("wifi-mac.sh")
     assert sudo[0][3:] == ["0f00-uuid", "3A:BB:CC:DD:EE:01"]
-    assert ["con", "up", "0f00-uuid"] in nm
+    # A refused change is not followed by an unprivileged reconnect.
+    assert (["con", "up", "0f00-uuid"] in nm) == (refused == "up")
 
 
 def test_mac_set_reports_nmcli_when_the_script_is_not_granted(monkeypatch):
@@ -369,6 +377,7 @@ def test_the_mac_script_lets_only_a_wifi_uuid_and_a_mac_through(tmp_path, args, 
     if rc == 0:
         mod = f"nmcli connection modify {WIFI_UUID} 802-11-wireless.cloned-mac-address"
         assert f"{mod} {args[1]}".rstrip() in r.stdout
+        assert f"nmcli connection up {WIFI_UUID}" in r.stdout
 
 
 def test_mac_reset_clears_the_borrowed_address(monkeypatch):
