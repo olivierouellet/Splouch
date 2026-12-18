@@ -9,7 +9,8 @@
     {#
        What Splouch is, the apps, and their source (`GET /about`). Static text from
        `[about]` in the locale files; the repositories are `REPOS` in cloud_control
-       and the store buttons `_store_links()`, shown only once an app is listed.
+       and the store buttons `_store_links()`, shown only once an app is listed, as
+       the stores' badges where their files are in `static/img/badges/`.
        No script, like /privacy: the same page for a crawler and a phone.
     #}
     <style>
@@ -41,6 +42,11 @@
         .cta:hover { border-color: #555; }
         .cta.primary { background: #ffffff; color: #111; border-color: #ffffff; }
         .cta.primary:hover { background: #ddd; }
+        /* The stores' own badges, as on /add: same height, drawn as published. */
+        .stores { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
+        .stores .cta { margin: 0; }
+        .badge { display: block; }
+        .badge img { display: block; height: 48px; width: auto; }
         .repos { list-style: none; padding: 0; display: grid; gap: 10px; margin-top: 14px; }
         .repos a {
             display: block; padding: 12px 16px; border: 1px solid #2e2e2e;
@@ -76,7 +82,15 @@
         <h2>{{ t.get('apps_h', '') }}</h2>
         <p>{{ t.get('apps', '') }}</p>
         {% if stores %}
-        {% for key, store in stores.items() %}<a class="cta" href="{{ store.url }}">{{ store.label }}</a>{% endfor %}
+        <div class="stores">
+        {% for key, store in stores.items() %}
+        {% if store.badge %}
+        <a class="badge" href="{{ store.url }}"><img src="{{ store.badge }}" alt="{{ store.label }}"></a>
+        {% else %}
+        <a class="cta" href="{{ store.url }}">{{ store.label }}</a>
+        {% endif %}
+        {% endfor %}
+        </div>
         {% else %}
         <p>{{ t.get('apps_soon', '') }}</p>
         {% endif %}

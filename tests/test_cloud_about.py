@@ -11,6 +11,7 @@ What it must hold:
 
 import re
 import tomllib
+from html import unescape
 from pathlib import Path
 
 import pytest
@@ -44,8 +45,10 @@ def section(code):
 
 
 @pytest.fixture(autouse=True)
-def no_stores(monkeypatch):
+def no_stores(monkeypatch, tmp_path):
     monkeypatch.setattr(cs, "_store_links", dict)
+    # No badges unless a test draws some, whatever sits in the real static dir.
+    monkeypatch.setattr(cs, "BADGE_DIR", str(tmp_path / "badges"))
 
 
 @pytest.mark.parametrize("code", ["en", "fr", "es"])
@@ -65,6 +68,20 @@ def test_store_buttons_only_once_listed(monkeypatch):
     html = get("lang=en")
     assert f'href="{url}"' in html
     assert section("en")["apps_soon"] not in html
+
+
+def test_a_listed_store_is_drawn_as_its_badge_where_there_is_one(monkeypatch, tmp_path):
+    """The same badges `/add` draws, with the label as alt text; words without."""
+    (tmp_path / "badges").mkdir()
+    (tmp_path / "badges" / "ios-fr.svg").write_text("<svg/>")
+    ios, play = "https://apps.apple.com/app/id1", "https://play.google.com/x"
+    monkeypatch.setattr(cs, "_store_links", lambda: {"android": play, "ios": ios})
+    html = unescape(get("lang=fr"))
+    assert (
+        f'<a class="badge" href="{ios}"><img src="/static/img/badges/ios-fr.svg" '
+        'alt="Télécharger dans l\'App Store"></a>' in html
+    )
+    assert f'<a class="cta" href="{play}">' in html
 
 
 def test_the_template_reads_every_key_and_only_those():

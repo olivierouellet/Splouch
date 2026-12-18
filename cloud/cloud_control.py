@@ -1027,10 +1027,12 @@ def route_about(request: Request):
 
     In the visitor's language like `/privacy`, its words `[about]` in the locale
     files, so nothing here reaches `GET /i18n/{lang}`. The store buttons are the
-    same `_store_links()` the picker offers, absent until an app is listed.
+    same `_store_links()` the picker offers, absent until an app is listed, and
+    drawn as the stores' badges where `/add` would draw them.
     """
     lang = _picker_lang(request)
     mobile = _strings(lang, "mobile")
+    badges = _store_badges(lang)
     return _remember_prefs(
         request,
         render(
@@ -1041,7 +1043,11 @@ def route_about(request: Request):
             locales=_available_locales(),
             repos=REPOS,
             stores={
-                key: {"url": url, "label": mobile.get(f"add_store_{key}", "")}
+                key: {
+                    "url": url,
+                    "label": mobile.get(f"add_store_{key}", ""),
+                    "badge": badges.get(key, ""),
+                }
                 for key, url in _store_links().items()
             },
             privacy_label=mobile.get("privacy_policy", ""),
