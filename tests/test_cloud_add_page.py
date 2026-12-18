@@ -50,6 +50,8 @@ def stores(tmp_path, monkeypatch):
     monkeypatch.setattr(cs, "APPLINKS_FILE", str(tmp_path / "applinks.json"))
     monkeypatch.delenv("STORE_URL_ANDROID", raising=False)
     monkeypatch.delenv("STORE_URL_IOS", raising=False)
+    # No badges unless a test draws some, whatever sits in the real static dir.
+    monkeypatch.setattr(cs, "BADGE_DIR", str(tmp_path / "badges"))
 
     def write(**data):
         (tmp_path / "applinks.json").write_text(json.dumps(data))
@@ -246,7 +248,9 @@ def offers(html):
     """The page's links, as labels, in the order they are drawn."""
     return [
         "web" if kind == "web" else ("android" if "play.google" in href else "ios")
-        for kind, href in re.findall(r'<a class="(store|web)" href="([^"]*)"', html)
+        for kind, href in re.findall(
+            r'<a class="(store|badge|web)" href="([^"]*)"', html
+        )
     ]
 
 
@@ -428,3 +432,48 @@ def test_the_page_follows_the_reader_s_language(stores):
     html = get("server=http%3A%2F%2Fpoolpi.local%3A5000&lang=fr")
     assert "Ce code pointe vers" in html
     assert matched(r'<html lang="([a-z]+)"', html) == "fr"
+
+
+# ── the stores' own badges ─────────────────────────────────────────────────────
+
+
+def badges(tmp_path, *names):
+    (tmp_path / "badges").mkdir(exist_ok=True)
+    for name in names:
+        (tmp_path / "badges" / name).write_text("<svg/>")
+
+
+def test_a_store_with_a_badge_file_is_drawn_as_its_badge(stores, monkeypatch, tmp_path):
+    """The badge replaces the words, which stay as its alt text for a screen reader."""
+    configure(monkeypatch, "android", "ios")
+    badges(tmp_path, "ios-en.svg", "android-en.png")
+    html = get("server=https%3A%2F%2Fsplouch.org&lang=en", IPAD_DESKTOP)
+    assert offers(html) == ["ios", "android", "web"]
+    assert (
+        '<img src="/static/img/badges/ios-en.svg" alt="Get it on the App Store">'
+        in html
+    )
+    assert (
+        '<img src="/static/img/badges/android-en.png" alt="Get it on Google Play">'
+        in html
+    )
+
+
+def test_a_store_without_a_badge_keeps_its_plain_button(stores, monkeypatch, tmp_path):
+    """A missing image must never cost the reader the link."""
+    configure(monkeypatch, "android", "ios")
+    badges(tmp_path, "ios-en.svg")
+    html = get("server=https%3A%2F%2Fsplouch.org&lang=en", IPAD_DESKTOP)
+    assert '<a class="badge" href="https://apps.apple.com' in html
+    assert '<a class="store" href="https://play.google.com' in html
+
+
+def test_a_badge_follows_the_reader_s_language_and_falls_back_to_english(
+    stores, tmp_path
+):
+    badges(tmp_path, "ios-en.svg", "ios-fr.svg", "android-en.png")
+    assert cs._store_badges("fr") == {
+        "ios": "/static/img/badges/ios-fr.svg",
+        "android": "/static/img/badges/android-en.png",
+    }
+    assert cs._store_badges("es")["ios"] == "/static/img/badges/ios-en.svg"

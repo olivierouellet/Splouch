@@ -173,3 +173,4 @@ All frontend assets are served locally — no internet is required at the pool. 
 | xterm.js 5.3.0 | MIT |
 | Tabler Icons | MIT |
 | jQuery 1.12.4 | MIT |
+| App Store and Google Play badges (`shared/static/img/badges/`, optional) | Apple's and Google's trademarks, used under their badge guidelines; downloaded by hand from [Apple](https://developer.apple.com/app-store/marketing/guidelines/) and [Google](https://play.google.com/intl/en_us/badges/), named `ios-<lang>.svg` and `android-<lang>.png` (`svg` or `png` either way). A store without one keeps its text button on `/add`. |

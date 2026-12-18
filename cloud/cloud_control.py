@@ -773,6 +773,35 @@ def _store_links():
     return out
 
 
+# The stores' own badges, which Apple and Google publish per language and this repo
+# cannot draw: their artwork, their guidelines. Named `<ios|android>-<lang>.<svg|png>`
+# and dropped in by hand, so a badge is looked for rather than assumed.
+BADGE_DIR = os.path.join(STATIC_DIR, "img", "badges")
+
+
+def _store_badges(lang):
+    """The badge to draw for each store, in the reader's language, else English.
+
+    A store with no badge file is left out, and its button falls back to its words:
+    a missing image must never cost the reader the link (`P-10`).
+    """
+    out = {}
+    for key in ("ios", "android"):
+        for code in dict.fromkeys((lang, "en")):
+            name = next(
+                (
+                    f"{key}-{code}.{ext}"
+                    for ext in ("svg", "png")
+                    if os.path.isfile(os.path.join(BADGE_DIR, f"{key}-{code}.{ext}"))
+                ),
+                None,
+            )
+            if name:
+                out[key] = f"/static/img/badges/{name}"
+                break
+    return out
+
+
 def _phone_platform(request):
     """Which store to offer, from the User-Agent, or ``None`` when it is not a phone.
 
@@ -921,6 +950,7 @@ def route_add(request: Request):
             is_here=bool(server)
             and server == splouch_links.parse_origin(str(request.base_url)),
             stores=stores,
+            badges=_store_badges(lang),
             web=not stores or platform is None,
             **_picker_branding(),
         ),

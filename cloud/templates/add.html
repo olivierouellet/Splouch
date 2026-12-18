@@ -51,6 +51,10 @@
             transition: border-color 0.15s, background 0.15s;
         }
         .store:hover { border-color: #555; background: #222; }
+        /* Both stores ask for their badges at the same height, and above 40px on a
+           screen; drawn as is, never recoloured or restyled. */
+        .badge { display: block; align-self: center; }
+        .badge img { display: block; height: 52px; width: auto; }
         /* The browser fallback is quieter than a store button on purpose: where both
            are drawn the app is still the better answer, and this is the way out for
            the reader the app cannot serve. */
@@ -101,12 +105,18 @@
            learns from the one beside it that the other app exists. iOS first, since
            that bucket is far more often an iPad than anything else. #}
         <div class="stores">
-            {% if stores.ios %}
-            <a class="store" href="{{ stores.ios }}">{{ t.get('add_store_ios', 'Get it on the App Store') }}</a>
+            {# The store's own badge where its file is in `static/img/badges/`, with the
+               words as its alt text; the plain button where it is not. #}
+            {% for key, label in (('ios', t.get('add_store_ios', 'Get it on the App Store')),
+                                  ('android', t.get('add_store_android', 'Get it on Google Play'))) %}
+            {% if stores[key] %}
+            {% if badges[key] %}
+            <a class="badge" href="{{ stores[key] }}"><img src="{{ badges[key] }}" alt="{{ label }}"></a>
+            {% else %}
+            <a class="store" href="{{ stores[key] }}">{{ label }}</a>
             {% endif %}
-            {% if stores.android %}
-            <a class="store" href="{{ stores.android }}">{{ t.get('add_store_android', 'Get it on Google Play') }}</a>
             {% endif %}
+            {% endfor %}
         </div>
         {% else %}
         {# `P-10`: the affordance is hidden when there is no listing, never shown dead.
