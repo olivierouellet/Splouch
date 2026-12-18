@@ -450,7 +450,7 @@ def test_a_store_with_a_badge_file_is_drawn_as_its_badge(stores, monkeypatch, tm
     html = get("server=https%3A%2F%2Fsplouch.org&lang=en", IPAD_DESKTOP)
     assert offers(html) == ["ios", "android", "web"]
     assert (
-        '<img src="/static/img/badges/ios-en.svg" alt="Get it on the App Store">'
+        '<img src="/static/img/badges/ios-en.svg" alt="Download on the App Store">'
         in html
     )
     assert (

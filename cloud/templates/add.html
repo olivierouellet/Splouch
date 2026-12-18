@@ -107,7 +107,7 @@
         <div class="stores">
             {# The store's own badge where its file is in `static/img/badges/`, with the
                words as its alt text; the plain button where it is not. #}
-            {% for key, label in (('ios', t.get('add_store_ios', 'Get it on the App Store')),
+            {% for key, label in (('ios', t.get('add_store_ios', 'Download on the App Store')),
                                   ('android', t.get('add_store_android', 'Get it on Google Play'))) %}
             {% if stores[key] %}
             {% if badges[key] %}
