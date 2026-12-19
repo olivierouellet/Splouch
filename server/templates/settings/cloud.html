@@ -73,12 +73,11 @@
                             {% if qr_link %}
                             <p class="small text-body-secondary mb-2">{{ t.qr_desc }}</p>
                             <div class="d-flex align-items-center gap-2 flex-wrap">
-                                {# The one carrying the address is first and is the plain
-                                   button: a code on a wall with no readable address has no
-                                   fallback for a camera that will not focus, and no way for
-                                   anyone to check the poster is the right one. The bare
-                                   code is for a layout that prints the address itself. #}
-                                <a href="/qr.png" download class="btn btn-secondary btn-sm">{{ t.qr_download }}</a>
+                                {# The poster is first and is the plain button: a page made to
+                                   be taped up, which sells the app and carries the address as
+                                   the fallback for a camera that will not focus. The bare code
+                                   is for a layout of the operator's own. #}
+                                <a href="/poster.pdf" download class="btn btn-secondary btn-sm">{{ t.qr_poster }}</a>
                                 <a href="/qr.png?address=0" download class="btn btn-outline-secondary btn-sm">{{ t.qr_download_bare }}</a>
                                 <span class="small text-body-secondary font-monospace text-break">{{ qr_origin }}</span>
                             </div>

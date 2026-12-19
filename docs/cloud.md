@@ -212,14 +212,17 @@ The same file also accepts `store_android`, `store_ios`, `android_package` and
 
 **The operator's side.** Each Pi can hand its operator a poster-ready code — Settings →
 **Cloud** → **QR code for spectators**. It carries **this cloud**, taken from the Pi's **Cloud →
-Server URL**, so that field must be filled before the buttons appear. Both PNGs are ~10 cm
-across at 300 dpi:
+Server URL**, so that field must be filled before the buttons appear:
 
-- **QR code with address** — the address is printed under the code. Use this for anything
-  taped to a wall: it is the fallback when a camera will not focus, and the only way
-  anyone can check the poster says the right thing.
-- **QR code only** — the bare code, for a programme or a slide that already prints the
-  address itself.
+- **Poster (PDF)** — a US Letter page to print and tape up: the wordmark, a headline, the
+  code, three steps to get the app and the store badges, with the address along the bottom
+  as the fallback when a camera will not focus. In the meet's language (`?lang=` picks
+  another), drawn at 300 dpi and stored lossless so the code's edges stay sharp.
+- **QR code only** — the bare code as a PNG, ~10 cm across at 300 dpi, for a programme or
+  a slide that already prints the address itself.
+
+The poster's artwork is PNGs pre-rendered from the SVGs, since the Pi has no SVG renderer:
+after changing the wordmark or a badge, run `uv run python tools/render_poster_art.py`.
 
 It deliberately does *not* carry the Pi's own `http://splouch.local:5000`. That address
 resolves only for a phone already joined to the venue's wifi — a spectator on cellular

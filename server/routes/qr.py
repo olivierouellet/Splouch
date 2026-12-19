@@ -41,6 +41,7 @@ into whatever they are making and nothing is lost on the way.
 
 import io
 import os
+import zlib
 from urllib.parse import urlsplit
 
 import segno
@@ -48,6 +49,7 @@ from fastapi import APIRouter
 from fastapi.responses import Response
 from PIL import Image, ImageDraw, ImageFont
 
+import i18n
 import paths
 import splouch_links
 import state
@@ -195,6 +197,295 @@ def route_qr_png(address: bool = True):
         media_type="image/png",
         headers={
             "Content-Disposition": f'attachment; filename="{name}"',
+            "Cache-Control": "no-cache",
+        },
+    )
+
+
+# ── The wall poster ────────────────────────────────────────────────────────────
+# A page to tape up at the pool, made to be noticed from across the deck and to
+# sell the app in the time it takes to walk past: the scoreboard wordmark, one
+# headline, the code, three steps and the store badges. The code is the same link
+# as the PNG's, so a phone with the app opens the meet list and one without lands
+# on the cloud's `/add`, which offers the store.
+#
+# Drawn by Pillow at 300 dpi and wrapped in a one-page PDF written here rather
+# than by Pillow's PDF writer, which stores colour as JPEG: a code's edges are the
+# thing a camera reads, and they are drawn lossless. The artwork is PNGs
+# pre-rendered from the SVGs by `tools/render_poster_art.py`, since the Pi has no
+# SVG renderer.
+
+PAGE_IN = (8.5, 11)  # US Letter, what the pools this runs at print on
+PAGE = (round(PAGE_IN[0] * PRINT_DPI), round(PAGE_IN[1] * PRINT_DPI))
+MARGIN = 150  # half an inch: inside what any office printer leaves blank
+
+NAVY = "#06223B"
+DEEP = "#093B86"
+BLUE = "#1379CE"
+YELLOW = "#FFC22E"
+INK = "#1d2733"
+
+
+def _art(name):
+    return os.path.join(paths.STATIC_DIR, "img", "poster", name)
+
+
+def _poster_strings(lang):
+    """`[poster]` in *lang*, English underneath per key, and the language used."""
+    codes = {code for code, _ in i18n.available_locales()}
+    lang = lang if lang in codes else "en"
+    base = i18n.locale_section("en", "poster")
+    return lang, base if lang == "en" else {
+        **base,
+        **i18n.locale_section(lang, "poster"),
+    }
+
+
+def _badge(key, lang):
+    """The store's pre-rendered badge in *lang*, else English, else ``None``."""
+    for code in dict.fromkeys((lang, "en")):
+        path = _art(f"{key}-{code}.png")
+        if os.path.isfile(path):
+            return Image.open(path).convert("RGBA")
+    return None
+
+
+def _face(file, size, weight):
+    font = ImageFont.truetype(os.path.join(paths.STATIC_DIR, "fonts", file), size)
+    font.set_variation_by_axes([weight])
+    return font
+
+
+def _display(size):
+    return _face("Orbitron[wght].ttf", size, 900)
+
+
+def _body(size, weight=500):
+    return _face(FONT_FILE, size, weight)
+
+
+def _width(font, text):
+    left, _, right, _ = font.getbbox(text)
+    return right - left
+
+
+def _fit(make, texts, width, start):
+    """The largest size up to *start* at which every one of *texts* fits *width*."""
+    size = start
+    while size > 20 and any(_width(make(size), t) > width for t in texts):
+        size -= 4
+    return make(size)
+
+
+def _wrap(font, text, width):
+    lines, line = [], ""
+    for word in text.split():
+        trial = f"{line} {word}".strip()
+        if line and _width(font, trial) > width:
+            lines.append(line)
+            line = word
+        else:
+            line = trial
+    return [*lines, line] if line else lines
+
+
+def _centred(draw, y, text, font, fill):
+    """Draw *text* centred on the page with its glyph top at *y*; its bottom."""
+    left, top, right, bottom = font.getbbox(text)
+    draw.text(
+        ((PAGE[0] - (right - left)) / 2 - left, y - top), text, font=font, fill=fill
+    )
+    return y + bottom - top
+
+
+def _rounded(image, radius):
+    mask = Image.new("L", image.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, *image.size), radius, fill=255)
+    return mask
+
+
+def poster_page(link, origin, lang):
+    """The poster as a 300 dpi RGB image of a Letter page."""
+    lang, t = _poster_strings(lang)
+    page = Image.new("RGB", PAGE, "white")
+    draw = ImageDraw.Draw(page)
+    inner = PAGE[0] - 2 * MARGIN
+
+    # The scoreboard itself, edge to edge: the thing that says "swim meet" before a
+    # word is read.
+    mark = Image.open(_art("wordmark.png")).convert("RGBA")
+    if mark.width != inner:
+        mark = mark.resize((inner, round(mark.height * inner / mark.width)))
+    page.paste(mark, (MARGIN, MARGIN), _rounded(mark, 70))
+    y = MARGIN + mark.height + 90
+
+    # One headline, both lines at the size the longer one allows, so a long
+    # translation shrinks the pair rather than one line of it.
+    lines = (t["headline_1"].upper(), t["headline_2"].upper())
+    font = _fit(_display, lines, inner, 210)
+    y = _centred(draw, y, lines[0], font, DEEP) + font.size // 4
+    y = _centred(draw, y, lines[1], font, BLUE) + 70
+    tagline = _fit(_body, [t["tagline"]], inner, 68)
+    y = _centred(draw, y, t["tagline"], tagline, INK) + 110
+
+    # The bottom line: where to go without the app, or without a camera. The host
+    # only — what a reader would type — and drawn first so the row above knows how
+    # much room it has.
+    host = origin.split("://", 1)[-1] if origin else ""
+    small = _body(46, 400)
+    strong = _body(46, 700)
+    rule_y = PAGE[1] - MARGIN - 110
+    draw.line((MARGIN, rule_y, PAGE[0] - MARGIN, rule_y), fill="#d5dbe3", width=4)
+    label = t["browser"] + " "
+    total = _width(small, label) + _width(strong, host)
+    x = (PAGE[0] - total) / 2
+    base = rule_y + 50
+    draw.text((x, base), label, font=small, fill=INK, anchor="ls")
+    draw.text(
+        (x + _width(small, label), base), host, font=strong, fill=DEEP, anchor="ls"
+    )
+    bottom = rule_y - 70
+
+    # The code, in a yellow frame with its call to action on the frame: as large as
+    # the room left allows, up to ~3.4 in, which reads from three or four metres.
+    card = min(1020, bottom - y - 40)
+    top = y + 40
+    border = 22
+    draw.rounded_rectangle((MARGIN, top, MARGIN + card, top + card), 56, fill=YELLOW)
+    draw.rounded_rectangle(
+        (MARGIN + border, top + border, MARGIN + card - border, top + card - border),
+        40,
+        fill="white",
+    )
+    code = segno.make(link, error="m")
+    modules = code.symbol_size(border=2)[0]
+    room = card - 2 * border - 40
+    buf = io.BytesIO()
+    code.save(buf, kind="png", scale=max(1, room // modules), border=2, dark=NAVY)
+    buf.seek(0)
+    qr = Image.open(buf).convert("RGB")
+    page.paste(qr, (MARGIN + (card - qr.width) // 2, top + (card - qr.height) // 2))
+
+    pill = _display(60)
+    word = t["scan"].upper()
+    pw, ph = _width(pill, word) + 110, 120
+    px = MARGIN + (card - pw) // 2
+    draw.rounded_rectangle(
+        (px, top - ph // 2, px + pw, top + ph // 2), ph // 2, fill=NAVY
+    )
+    draw.text((px + pw / 2, top), word, font=pill, fill=YELLOW, anchor="mm")
+
+    # Beside it: three steps, then the badges, centred on the frame.
+    col_x = MARGIN + card + 100
+    col_w = PAGE[0] - MARGIN - col_x
+    dot = 120
+    text_x = col_x + dot + 40
+    text_w = PAGE[0] - MARGIN - text_x
+    body = _body(58, 500)
+    steps = [_wrap(body, t[f"step_{n}"], text_w) for n in (1, 2, 3)]
+    line_h = round(body.size * 1.3)
+    gap = 60
+    badges = [b for b in (_badge("ios", lang), _badge("android", lang)) if b]
+    badge_gap = 40
+    in_a_row = sum(b.width for b in badges) + badge_gap * (len(badges) - 1) <= col_w
+    badge_h = (
+        (
+            max(b.height for b in badges)
+            if in_a_row
+            else sum(b.height + badge_gap for b in badges) - badge_gap
+        )
+        if badges
+        else 0
+    )
+    heights = [max(dot, len(lines) * line_h) for lines in steps]
+    block = sum(heights) + gap * 2 + (gap + 20 + badge_h if badges else 0)
+    sy = top + max(0, (card - block) // 2)
+    number = _display(64)
+    for n, (lines, h) in enumerate(zip(steps, heights, strict=True), start=1):
+        draw.ellipse((col_x, sy, col_x + dot, sy + dot), fill=BLUE)
+        draw.text(
+            (col_x + dot / 2, sy + dot / 2),
+            str(n),
+            font=number,
+            fill="white",
+            anchor="mm",
+        )
+        ty = sy + max(0, (dot - len(lines) * line_h) // 2)
+        for line in lines:
+            draw.text(
+                (text_x, ty + line_h / 2), line, font=body, fill=NAVY, anchor="lm"
+            )
+            ty += line_h
+        sy += h + gap
+    sy += 20
+    bx = col_x
+    for b in badges:
+        page.paste(b, (bx, sy), b)
+        if in_a_row:
+            bx += b.width + badge_gap
+        else:
+            sy += b.height + badge_gap
+    return page
+
+
+def pdf(image, dpi=PRINT_DPI):
+    """A one-page PDF of an RGB *image*, stored lossless (Flate), at *dpi*."""
+    width, height = image.size
+    pts = (width * 72 / dpi, height * 72 / dpi)
+    pixels = zlib.compress(image.convert("RGB").tobytes(), 6)
+    content = f"q {pts[0]:.2f} 0 0 {pts[1]:.2f} 0 0 cm /Im0 Do Q".encode()
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        (
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {pts[0]:.2f} {pts[1]:.2f}] "
+            "/Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>"
+        ).encode(),
+        (
+            f"<< /Type /XObject /Subtype /Image /Width {width} /Height {height} "
+            "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode "
+            f"/Length {len(pixels)} >>\nstream\n"
+        ).encode()
+        + pixels
+        + b"\nendstream",
+        f"<< /Length {len(content)} >>\nstream\n".encode() + content + b"\nendstream",
+    ]
+    out = io.BytesIO()
+    out.write(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(out.tell())
+        out.write(f"{number} 0 obj\n".encode() + body + b"\nendobj\n")
+    xref = out.tell()
+    out.write(f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode())
+    for offset in offsets:
+        out.write(f"{offset:010d} 00000 n \n".encode())
+    out.write(
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
+        f"startxref\n{xref}\n%%EOF\n".encode()
+    )
+    return out.getvalue()
+
+
+@router.get("/poster.pdf")
+def route_poster_pdf(lang: str = ""):
+    """The wall poster, in the meet's language unless `?lang=` names another.
+
+    404 without a cloud, for the reason `/qr.png` gives: the panel hides the button
+    then, and a poster with nothing to scan is the one that ends up on a wall.
+    """
+    data = invite()
+    if not data["link"]:
+        return Response(status_code=404)
+    host = (data["origin"] or "").split("://")[-1].replace(":", "-").replace("/", "-")
+    page = poster_page(
+        data["link"], data["origin"], lang or state.settings.get("locale", "en")
+    )
+    return Response(
+        content=pdf(page),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="splouch-poster-{host}.pdf"',
             "Cache-Control": "no-cache",
         },
     )

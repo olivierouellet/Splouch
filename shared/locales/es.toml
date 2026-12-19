@@ -282,6 +282,17 @@ repo_ios     = "Aplicación iOS"
 repo_android = "Aplicación Android"
 meets_link   = "Ver competiciones en directo"
 
+# El cartel que descarga el panel de Ajustes (server/routes/qr.py).
+[poster]
+headline_1 = "Resultados en vivo"
+headline_2 = "en su teléfono"
+tagline    = "Cada serie, cada carril, al instante."
+scan       = "Escanee"
+step_1     = "Escanee el código con la cámara de su teléfono."
+step_2     = "Descargue la app Splouch."
+step_3     = "Siga a sus nadadores en vivo y reciba un aviso antes de que naden."
+browser    = "¿Sin la app? Sígalo en su navegador:"
+
 # Notificaciones de serie (docs/app.md §10). Ver en.toml.
 [push]
 selected   = "Serie en la consola"

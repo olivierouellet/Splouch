@@ -287,6 +287,18 @@ repo_ios     = "iOS app"
 repo_android = "Android app"
 meets_link   = "See live meets"
 
+# The wall poster the Settings panel downloads (server/routes/qr.py). Printed by
+# the Pi in the meet's language; not in GET /i18n/{lang}, since no app renders it.
+[poster]
+headline_1 = "Live results"
+headline_2 = "on your phone"
+tagline    = "Every heat, every lane, as it happens."
+scan       = "Scan me"
+step_1     = "Scan the code with your phone's camera."
+step_2     = "Get the Splouch app."
+step_3     = "Follow your swimmers live, with a heads-up before they race."
+browser    = "No app? Follow in your browser:"
+
 # Heat notifications (docs/app.md §10). Composed by the cloud in the follower's
 # language and sent through APNs or FCM; not in GET /i18n/{lang}, since no client
 # renders them. {minutes}, {heats}, {event}, {heat}, {lane} are filled in.

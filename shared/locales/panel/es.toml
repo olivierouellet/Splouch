@@ -386,8 +386,8 @@ quick_console  = "Consola"
 
 # El código QR para los espectadores, en la pestaña Nube (docs/app.md `P-16`).
 qr_title          = "Código QR para espectadores"
-qr_desc           = "Los espectadores escanean para seguir en el móvil. Impresión ~10 cm."
-qr_download       = "Código QR con la dirección"
+qr_desc           = "Los espectadores escanean para seguir en el móvil. Cartel: tamaño Carta, para imprimir y colgar."
+qr_poster         = "Cartel (PDF)"
 qr_download_bare  = "Solo el código QR"
 qr_no_cloud       = "Definir la URL del servidor arriba para el código QR."
 account_change_pw = "Cambiar contraseña"

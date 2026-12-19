@@ -200,6 +200,9 @@ def test_the_served_file_holds_only_what_a_spectator_reads():
         # `/about` on the cloud: a visitor reads it, and like `[privacy]` it stays
         # out of `GET /i18n/{lang}`.
         "about",
+        # The wall poster the Pi prints: spectators read it on the wall, and no app
+        # renders it, so it stays out of `GET /i18n/{lang}` too.
+        "poster",
     }
     # `chrome` is the fourth because both operator pages draw the same sidebar and
     # theme switcher; its words live once rather than once per page. `manual` is the

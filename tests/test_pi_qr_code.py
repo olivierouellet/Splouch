@@ -37,7 +37,8 @@ from PIL import Image
 
 import splouch_links
 import state
-from routes.qr import invite, poster, route_qr_png
+from routes import qr as qr_route
+from routes.qr import invite, poster, route_poster_pdf, route_qr_png
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -242,9 +243,9 @@ def test_the_two_variants_are_told_apart_in_a_downloads_folder(cloud):
     assert "code-only" in names[1] and "code-only" not in names[0]
 
 
-def test_the_panel_offers_both(cloud):
+def test_the_panel_offers_the_poster_and_the_bare_code(cloud):
     tab = Path(CLOUD_TAB).read_text(encoding="utf-8")
-    assert 'href="/qr.png" download' in tab
+    assert 'href="/poster.pdf" download' in tab
     assert 'href="/qr.png?address=0" download' in tab
 
 
@@ -302,7 +303,7 @@ def test_a_cloud_url_the_app_would_refuse_is_the_same_answer(cloud):
 def test_the_button_lives_with_the_field_it_is_made_of():
     """The Cloud tab, because the code is built from the Server URL above it."""
     tab = Path(CLOUD_TAB).read_text(encoding="utf-8")
-    assert 'href="/qr.png" download' in tab
+    assert 'href="/poster.pdf" download' in tab
     assert "cloud_relay_url" in tab
 
 
@@ -319,3 +320,76 @@ def test_the_link_shape_is_the_shared_one():
     assert "splouch_links" in source
     assert "/add?" not in source, "the link is built by the shared helper, not here"
     assert splouch_links.INVITE_PATH == "/add"
+
+
+# ── the wall poster ────────────────────────────────────────────────────────────
+
+
+def test_the_poster_is_a_pdf_attachment_named_for_the_server(cloud):
+    response = route_poster_pdf()
+    assert response.status_code == 200
+    assert response.media_type == "application/pdf"
+    assert response.body.startswith(b"%PDF-")
+    assert response.body.rstrip().endswith(b"%%EOF")
+    assert (
+        response.headers["content-disposition"]
+        == 'attachment; filename="splouch-poster-splouch.org.pdf"'
+    )
+
+
+def test_no_cloud_configured_serves_no_poster(cloud):
+    cloud("")
+    assert route_poster_pdf().status_code == 404
+
+
+def test_the_poster_is_a_letter_page_at_print_resolution(cloud):
+    """8.5 × 11 in at 300 dpi, and the PDF says so in points."""
+    data = invite()
+    page = qr_route.poster_page(data["link"], data["origin"], "en")
+    assert page.size == (2550, 3300)
+    assert b"/MediaBox [0 0 612.00 792.00]" in qr_route.pdf(page)
+
+
+def test_the_code_on_the_poster_is_stored_lossless(cloud):
+    """Pillow's PDF writer stores colour as JPEG; a code's edges are what a camera
+    reads, so the page is Flate-compressed pixels and never DCT."""
+    body = route_poster_pdf().body
+    assert b"/FlateDecode" in body
+    assert b"/DCTDecode" not in body
+
+
+@pytest.mark.parametrize("lang", ["en", "fr", "es", "xx"])
+def test_the_poster_renders_in_every_language_and_falls_back(cloud, lang):
+    data = invite()
+    page = qr_route.poster_page(data["link"], data["origin"], lang)
+    assert page.size == (2550, 3300)
+
+
+def test_the_poster_speaks_the_meet_s_language_unless_asked(cloud, monkeypatch):
+    seen = []
+    real = qr_route.poster_page
+    monkeypatch.setattr(
+        qr_route, "poster_page", lambda *a: seen.append(a[2]) or real(*a)
+    )
+    monkeypatch.setitem(state.settings, "locale", "fr")
+    route_poster_pdf()
+    route_poster_pdf(lang="es")
+    assert seen == ["fr", "es"]
+
+
+def test_every_badge_has_its_poster_art():
+    """`tools/render_poster_art.py` turns each badge SVG into the PNG the Pi draws;
+    a badge added without running it would vanish from the poster unnoticed."""
+    img = Path(REPO, "shared", "static", "img")
+    for svg in (img / "badges").glob("*.svg"):
+        assert (img / "poster" / f"{svg.stem}.png").is_file(), svg.name
+    assert (img / "poster" / "wordmark.png").is_file()
+
+
+def test_every_language_has_the_poster_s_words():
+    import tomllib
+
+    base = Path(REPO, "shared", "locales")
+    keys = set(tomllib.loads((base / "en.toml").read_text())["poster"])
+    for path in base.glob("*.toml"):
+        assert set(tomllib.loads(path.read_text())["poster"]) == keys, path.name
