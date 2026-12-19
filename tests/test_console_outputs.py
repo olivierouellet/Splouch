@@ -357,6 +357,29 @@ def test_a_tenth_place_no_longer_holds_the_heat_open():
     assert d.race_finished()
 
 
+def _cts_lane_running(channel: int, digits: str) -> list[int]:
+    pkt = _cts_lane(channel, 0, digits)
+    return [_cts_header(channel, running=True), *pkt[1:]]
+
+
+def test_cts_counts_a_touch_but_not_a_lane_switched_off():
+    """A lane switched off at the console stops on a blank line: no length, and
+    the ones it had go, or the board shows a lap under a lane with no swimmer."""
+    d = CTSGen6Decoder({"num_lanes": 4, "split_min_duration": 0})
+    for ln in (1, 2):
+        d.feed(_cts_lane_running(ln, "   012"))
+    for _ in range(2):  # lane 1 touches: stopped on its split
+        d.feed(_cts_lane(1, 0, "  3012"))
+    assert d._splits.get(1) == 2
+    for _ in range(2):  # lane 2 switched off: stopped on nothing
+        u = d.feed(_cts_lane(2, 0, "      "))
+        assert "lane_splits2" not in u
+    assert not d._splits.get(2)
+
+    d.feed(_cts_lane_running(1, "  3500"))  # lane 1 goes on, then is switched off
+    assert d.feed(_cts_lane(1, 0, "      "))["lane_splits1"] == 0
+
+
 def test_cts_parity_option():
     assert make_decoder("cts_sys6", {}).serial_config.parity == "E"
     cfg = {"console_options": {"dak_os2000_cts": {"serial_parity": "N"}}}

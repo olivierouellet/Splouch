@@ -261,8 +261,17 @@ class CTSGen6Decoder(ConsoleDecoder):
                 if not running:
                     updates[f"lane_time{ln}"] = self._lane_time(ln)
 
-                # Split counting: count each stop after an active run.
-                if prev and not running:
+                # Split counting: count each stop after an active run. A touch
+                # always stops on a time; a lane switched off at the console stops
+                # on a blank line, which is no length — and takes back the ones it
+                # had, or the board keeps a lap count under a lane with no swimmer.
+                blank = not running and not self._lane_time(ln)
+                if blank:
+                    self._split_counted[ln] = True
+                    if self._splits.get(ln):
+                        self._splits[ln] = 0
+                        updates[f"lane_splits{ln}"] = 0
+                elif prev and not running:
                     self._split_stop[ln] = time.time()
                     self._split_counted[ln] = False
                 elif running:
