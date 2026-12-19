@@ -701,8 +701,11 @@ def git_describe():
             return ""
         return r.stdout.strip() if r.returncode == 0 else ""
 
+    # `--match 'v*'`: only release tags name the version. A marker tag (one
+    # recording that a commit ran a meet, say) would otherwise be the nearest
+    # tag and take over the version string until the next release.
     _git_describe_cache = {
-        "version": run("describe", "--tags", "--always", "--dirty"),
+        "version": run("describe", "--tags", "--match", "v*", "--always", "--dirty"),
         "commit": run("rev-parse", "--short", "HEAD"),
     }
     return _git_describe_cache

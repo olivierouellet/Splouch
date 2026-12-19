@@ -47,7 +47,9 @@ def describe() -> dict:
     reports empty strings rather than raising, and the display still runs. Call
     it off the GUI thread — it shells out to git.
     """
-    version = _git("describe", "--tags", "--always", "--dirty")
+    # Release tags only, as the server's git_describe(): a marker tag must not
+    # become the version a display reports.
+    version = _git("describe", "--tags", "--match", "v*", "--always", "--dirty")
     commit = _git("rev-parse", "--short", "HEAD")
     status = _git("status", "--porcelain")
     return {
