@@ -246,6 +246,7 @@ def test_the_two_variants_are_told_apart_in_a_downloads_folder(cloud):
 def test_the_panel_offers_the_poster_and_the_bare_code(cloud):
     tab = Path(CLOUD_TAB).read_text(encoding="utf-8")
     assert 'href="/poster.pdf" download' in tab
+    assert 'href="/poster.pdf?paper=a4" download' in tab
     assert 'href="/qr.png?address=0" download' in tab
 
 
@@ -393,3 +394,19 @@ def test_every_language_has_the_poster_s_words():
     keys = set(tomllib.loads((base / "en.toml").read_text())["poster"])
     for path in base.glob("*.toml"):
         assert set(tomllib.loads(path.read_text())["poster"]) == keys, path.name
+
+
+def test_the_poster_comes_on_a4_too(cloud):
+    """210 × 297 mm at 300 dpi, named apart from the Letter one in a downloads
+    folder; a paper it does not know is Letter rather than an error."""
+    data = invite()
+    page = qr_route.poster_page(data["link"], data["origin"], "fr", "a4")
+    assert page.size == (2480, 3508)
+    assert b"/MediaBox [0 0 595.20 841.92]" in qr_route.pdf(page)
+    response = route_poster_pdf(paper="a4")
+    assert response.headers["content-disposition"].endswith('-a4.pdf"')
+    assert (
+        route_poster_pdf(paper="tabloid")
+        .headers["content-disposition"]
+        .endswith('splouch.org.pdf"')
+    )

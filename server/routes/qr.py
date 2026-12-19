@@ -215,8 +215,13 @@ def route_qr_png(address: bool = True):
 # pre-rendered from the SVGs by `tools/render_poster_art.py`, since the Pi has no
 # SVG renderer.
 
-PAGE_IN = (8.5, 11)  # US Letter, what the pools this runs at print on
-PAGE = (round(PAGE_IN[0] * PRINT_DPI), round(PAGE_IN[1] * PRINT_DPI))
+# Two papers: US Letter, what North American pools print on, and A4 for the rest
+# of the world. The layout is drawn for Letter; A4 is a little narrower, which the
+# fitted text absorbs, and taller, which goes into the breathing room.
+PAPERS = {
+    "letter": (round(8.5 * PRINT_DPI), round(11 * PRINT_DPI)),
+    "a4": (round(210 / 25.4 * PRINT_DPI), round(297 / 25.4 * PRINT_DPI)),
+}
 MARGIN = 150  # half an inch: inside what any office printer leaves blank
 
 NAVY = "#06223B"
@@ -289,11 +294,11 @@ def _wrap(font, text, width):
     return [*lines, line] if line else lines
 
 
-def _centred(draw, y, text, font, fill):
+def _centred(draw, page_w, y, text, font, fill):
     """Draw *text* centred on the page with its glyph top at *y*; its bottom."""
     left, top, right, bottom = font.getbbox(text)
     draw.text(
-        ((PAGE[0] - (right - left)) / 2 - left, y - top), text, font=font, fill=fill
+        ((page_w - (right - left)) / 2 - left, y - top), text, font=font, fill=fill
     )
     return y + bottom - top
 
@@ -304,12 +309,16 @@ def _rounded(image, radius):
     return mask
 
 
-def poster_page(link, origin, lang):
-    """The poster as a 300 dpi RGB image of a Letter page."""
+def poster_page(link, origin, lang, paper="letter"):
+    """The poster as a 300 dpi RGB image of a *paper* page (`PAPERS`)."""
+    size = PAPERS[paper]
+    # What a taller sheet has over Letter, shared between the two gaps either side
+    # of the headline rather than left as a blank band at the bottom.
+    spare = max(0, size[1] - PAPERS["letter"][1]) // 2
     lang, t = _poster_strings(lang)
-    page = Image.new("RGB", PAGE, "white")
+    page = Image.new("RGB", size, "white")
     draw = ImageDraw.Draw(page)
-    inner = PAGE[0] - 2 * MARGIN
+    inner = size[0] - 2 * MARGIN
 
     # The scoreboard itself, edge to edge: the thing that says "swim meet" before a
     # word is read.
@@ -317,16 +326,16 @@ def poster_page(link, origin, lang):
     if mark.width != inner:
         mark = mark.resize((inner, round(mark.height * inner / mark.width)))
     page.paste(mark, (MARGIN, MARGIN), _rounded(mark, 70))
-    y = MARGIN + mark.height + 90
+    y = MARGIN + mark.height + 90 + spare
 
     # One headline, both lines at the size the longer one allows, so a long
     # translation shrinks the pair rather than one line of it.
     lines = (t["headline_1"].upper(), t["headline_2"].upper())
     font = _fit(_display, lines, inner, 210)
-    y = _centred(draw, y, lines[0], font, DEEP) + font.size // 4
-    y = _centred(draw, y, lines[1], font, BLUE) + 70
+    y = _centred(draw, size[0], y, lines[0], font, DEEP) + font.size // 4
+    y = _centred(draw, size[0], y, lines[1], font, BLUE) + 70
     tagline = _fit(_body, [t["tagline"]], inner, 68)
-    y = _centred(draw, y, t["tagline"], tagline, INK) + 110
+    y = _centred(draw, size[0], y, t["tagline"], tagline, INK) + 110 + spare
 
     # The bottom line: where to go without the app, or without a camera. The host
     # only — what a reader would type — and drawn first so the row above knows how
@@ -334,11 +343,11 @@ def poster_page(link, origin, lang):
     host = origin.split("://", 1)[-1] if origin else ""
     small = _body(46, 400)
     strong = _body(46, 700)
-    rule_y = PAGE[1] - MARGIN - 110
-    draw.line((MARGIN, rule_y, PAGE[0] - MARGIN, rule_y), fill="#d5dbe3", width=4)
+    rule_y = size[1] - MARGIN - 110
+    draw.line((MARGIN, rule_y, size[0] - MARGIN, rule_y), fill="#d5dbe3", width=4)
     label = t["browser"] + " "
     total = _width(small, label) + _width(strong, host)
-    x = (PAGE[0] - total) / 2
+    x = (size[0] - total) / 2
     base = rule_y + 50
     draw.text((x, base), label, font=small, fill=INK, anchor="ls")
     draw.text(
@@ -377,10 +386,10 @@ def poster_page(link, origin, lang):
 
     # Beside it: three steps, then the badges, centred on the frame.
     col_x = MARGIN + card + 100
-    col_w = PAGE[0] - MARGIN - col_x
+    col_w = size[0] - MARGIN - col_x
     dot = 120
     text_x = col_x + dot + 40
-    text_w = PAGE[0] - MARGIN - text_x
+    text_w = size[0] - MARGIN - text_x
     body = _body(58, 500)
     steps = [_wrap(body, t[f"step_{n}"], text_w) for n in (1, 2, 3)]
     line_h = round(body.size * 1.3)
@@ -468,8 +477,9 @@ def pdf(image, dpi=PRINT_DPI):
 
 
 @router.get("/poster.pdf")
-def route_poster_pdf(lang: str = ""):
-    """The wall poster, in the meet's language unless `?lang=` names another.
+def route_poster_pdf(lang: str = "", paper: str = "letter"):
+    """The wall poster, in the meet's language unless `?lang=` names another, on
+    US Letter unless `?paper=a4`.
 
     404 without a cloud, for the reason `/qr.png` gives: the panel hides the button
     then, and a poster with nothing to scan is the one that ends up on a wall.
@@ -477,15 +487,19 @@ def route_poster_pdf(lang: str = ""):
     data = invite()
     if not data["link"]:
         return Response(status_code=404)
+    paper = paper if paper in PAPERS else "letter"
     host = (data["origin"] or "").split("://")[-1].replace(":", "-").replace("/", "-")
     page = poster_page(
-        data["link"], data["origin"], lang or state.settings.get("locale", "en")
+        data["link"],
+        data["origin"],
+        lang or state.settings.get("locale", "en"),
+        paper,
     )
     return Response(
         content=pdf(page),
         media_type="application/pdf",
         headers={
-            "Content-Disposition": f'attachment; filename="splouch-poster-{host}.pdf"',
+            "Content-Disposition": f'attachment; filename="splouch-poster-{host}{"" if paper == "letter" else "-a4"}.pdf"',
             "Cache-Control": "no-cache",
         },
     )

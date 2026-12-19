@@ -386,8 +386,9 @@ quick_console  = "Console"
 
 # Le code QR pour les spectateurs, proposé dans l'onglet Infonuagique (docs/app.md `P-16`).
 qr_title          = "Code QR pour les spectateurs"
-qr_desc           = "Les spectateurs scannent pour suivre sur téléphone. Affiche : format Lettre, à imprimer et afficher."
-qr_poster         = "Affiche (PDF)"
+qr_desc           = "Les spectateurs scannent pour suivre sur téléphone. Affiche à imprimer et afficher."
+qr_poster         = "Affiche Lettre (PDF)"
+qr_poster_a4      = "Affiche A4 (PDF)"
 qr_download_bare  = "Code QR seul"
 qr_no_cloud       = "Définir l'URL du serveur ci-dessus pour le code QR."
 account_change_pw = "Changer le mot de passe"

@@ -214,10 +214,11 @@ The same file also accepts `store_android`, `store_ios`, `android_package` and
 **Cloud** → **QR code for spectators**. It carries **this cloud**, taken from the Pi's **Cloud →
 Server URL**, so that field must be filled before the buttons appear:
 
-- **Poster (PDF)** — a US Letter page to print and tape up: the wordmark, a headline, the
-  code, three steps to get the app and the store badges, with the address along the bottom
-  as the fallback when a camera will not focus. In the meet's language (`?lang=` picks
-  another), drawn at 300 dpi and stored lossless so the code's edges stay sharp.
+- **Poster, Letter (PDF)** and **Poster, A4 (PDF)** — a page to print and tape up: the
+  wordmark, a headline, the code, three steps to get the app and the store badges, with the
+  address along the bottom as the fallback when a camera will not focus. In the meet's
+  language (`?lang=` picks another), drawn at 300 dpi and stored lossless so the code's
+  edges stay sharp. `/poster.pdf` is Letter, `/poster.pdf?paper=a4` is A4.
 - **QR code only** — the bare code as a PNG, ~10 cm across at 300 dpi, for a programme or
   a slide that already prints the address itself.
 

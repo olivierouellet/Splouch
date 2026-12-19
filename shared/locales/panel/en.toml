@@ -392,11 +392,12 @@ quick_console  = "Console"
 # The spectator QR code, offered in the Cloud tab (docs/app.md `P-16`). It carries
 # the cloud this Pi publishes to, not the Pi itself: a spectator scans it and lands
 # on the meet list, in the app if they have it and on the cloud's /add page — which
-# offers the app — if they do not. The poster is a Letter page to tape up; the bare
+# offers the app — if they do not. The poster is a page to tape up, on Letter or A4; the bare
 # code is for a layout of the operator's own.
 qr_title          = "QR code for spectators"
-qr_desc           = "Spectators scan to follow meet on phone. Poster: US Letter, to print and tape up."
-qr_poster         = "Poster (PDF)"
+qr_desc           = "Spectators scan to follow meet on phone. Poster to print and tape up."
+qr_poster         = "Poster, Letter (PDF)"
+qr_poster_a4      = "Poster, A4 (PDF)"
 qr_download_bare  = "QR code only"
 qr_no_cloud       = "Set Server URL above for a spectator QR code."
 account_change_pw = "Change password"
