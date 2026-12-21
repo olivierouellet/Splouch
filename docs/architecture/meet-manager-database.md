@@ -123,9 +123,9 @@ so the official time and the console's can be told apart.
   | 5 | `DSQ` | disqualified (full) / disqualifié (antisport.) / disqualified (full) | yes | yes |
   | 6 | `WDR` | withdrawn / forfait déclaré / baja | yes | yes |
   | 12 | `SICK` | sick / malade / baja por enfermedad | yes | yes |
-  | 13 | `OTL` | out of time limit / temps hors limite / tiempo fuera de límite | no: Splash's | **no** |
-  | 14 | `ADV` | adverted / annoncé / amonestado | no: Splash's | **no** |
-  | 99 | `RJC` | rejected / rejeté / inscripciones rechazadas | no: Splash's | **no** |
+  | 13 | `OTL` | out of time limit / temps hors limite / tiempo fuera de límite | no: Splash's | yes |
+  | 14 | `ADV` | adverted / annoncé / amonestado | no: Splash's | no: a finish |
+  | 99 | `RJC` | rejected / rejeté / inscripciones rechazadas | no: Splash's | yes |
 
   - 5 is a disqualification for unsportsmanlike conduct (the French label is short for
     *disqualifié pour un comportement antisportif*). Lenex has no code for it, so the
@@ -138,9 +138,8 @@ so the official time and the console's can be told apart.
     non-finish, as the Lenex parser does.
   - `OTL`, `ADV` and `RJC` are Splash's own codes. `ADV` (*amonestado*: cautioned) is a
     warning on a swim that still counts; `OTL` is a swim over the event's time limit and
-    `RJC` a rejected entry. The Lenex parser keeps only `NON_FINISH_STATUSES`, so today
-    all three show as a plain finish with their time: right for `ADV`, doubtful for
-    `OTL` and `RJC`. That is a parser question as much as a reader one.
+    `RJC` a rejected entry. The Lenex parser counts `OTL` and `RJC` as non-finishes and
+    `ADV` as a finish, and the reader does the same.
   - `swimresult.lateentry` `T` is Lenex `late="yes"`.
 - **Times of day** (`heat.daytime`, `swimevent.officialat`) are stored on the date
   `1000-01-01`: only the time part means anything. The day comes from the session.
@@ -291,8 +290,6 @@ cloud; skipped without one):
 ## Open points
 
 - A capture of a meet in progress (`racestatus` 0 to 3), and a second MM version.
-- Whether `OTL` and `RJC` count as a finish, in the Lenex parser and the reader (`ADV`
-  does: it is a caution).
 - Whether Splouch shows the referee's approval (`officialat`) and the end of the protest
   window, beyond what Lenex `OFFICIAL` gives.
 - Whether the database server needs a particular MM licence or edition.

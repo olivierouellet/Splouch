@@ -112,6 +112,25 @@ def test_an_official_heat_keeps_its_results(splash):
     assert heat[5] == {"time": "", "status": "DNS"}
 
 
+@pytest.mark.parametrize(
+    ("written", "read"),
+    [
+        # Splash's own codes, beside Lenex 3.0's (docs/architecture/meet-manager-database.md):
+        ("OTL", "OTL"),  # over the event's time limit: not a finish
+        ("RJC", "RJC"),  # rejected: not a finish
+        ("ADV", ""),  # a caution: the swim still counts
+        ("EXH", ""),  # an exhibition swim is a finish
+        ("XYZ", ""),  # a code nobody knows reads as a finish
+    ],
+)
+def test_which_statuses_are_not_a_finish(written, read):
+    xml = SPLASH.replace('status="DSQ"', f'status="{written}"')
+    assert load_lenex(_lxf(xml)).results[1][1][4] == {
+        "time": "00:00:30.80",
+        "status": read,
+    }
+
+
 def test_an_unofficial_heat_and_a_heat_without_status_keep_none(splash):
     """`INOFFICIAL` results are the console's own times, which the Pi already has;
     a heat with no status at all is not trusted either."""

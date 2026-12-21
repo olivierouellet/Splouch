@@ -46,9 +46,11 @@ KEPT_HEAT_STATUSES = {"OFFICIAL", "SEEDED"}
 # swim-off waits for before its final takes the number (`load_lenex`).
 SWUM_HEAT_STATUSES = {"OFFICIAL", "UNOFFICIAL", "INOFFICIAL"}
 
-# RESULT `status` values that are not a finish (Lenex 3.0). `EXH` (exhibition) is
-# a finish with a valid time, so it is not here.
-NON_FINISH_STATUSES = {"DSQ", "DNS", "DNF", "WDR", "SICK"}
+# RESULT `status` values that are not a finish: Lenex 3.0's, and Splash's `OTL`
+# (over the event's time limit) and `RJC` (rejected). `EXH` (exhibition) is a
+# finish with a valid time, and Splash's `ADV` a caution on a swim that still
+# counts, so neither is here.
+NON_FINISH_STATUSES = {"DSQ", "DNS", "DNF", "WDR", "SICK", "OTL", "RJC"}
 
 # ENTRY `status` values of a swimmer who will not swim, whose lane stays empty:
 # withdrawn, sick, rejected (Lenex 3.0) and Splash's declared non-start. `EXH`

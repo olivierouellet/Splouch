@@ -1201,6 +1201,16 @@ paused stays paused. iOS: a `Toggle` in the sheet's first section, the bell
 
 ## Changelog
 
+- **v3, amended** (2026-12-21, no bump) — two more lane statuses from Splash Meet
+  Manager: `result_status` can also be `OTL` (over the event's time limit) and `RJC`
+  (rejected), which Splouch showed as a finish until now
+  ([`api.md`](api.md) §5.8,
+  [`architecture/meet-manager-database.md`](architecture/meet-manager-database.md)).
+  Additive: a client draws a status it doesn't know as written, like `DSQ`.
+
+  - **Added**: `[mobile]` strings `status_otl`, `status_rjc`.
+  - **Changed**: `S-22` (two more statuses in place of the official time).
+
 - **v3, amended** (2026-12-12, no bump) — the web does `L-26`. Additive: two
   `[mobile]` strings, `lane_order` and `lane_order_value` (`{first} to {last}`), in
   `GET /i18n/{lang}`; the apps carry their own words (`T-05`) and need no change.

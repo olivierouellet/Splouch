@@ -724,7 +724,7 @@ A lane's three times (`app.md` `S-22`), every one `HH:MM:SS.hh` or `""`:
 | `seed_time` | entry time from the meet file (Hytek: as written there) |
 | `console_time` | the timing console's finish, provisional |
 | `result_time` | official, validated in Meet Manager and uploaded on the Pi's `/mm` |
-| `result_status` | `DSQ`, `DNS`, `DNF`, `WDR`, `SICK`, or `""` for a finish |
+| `result_status` | `DSQ`, `DNS`, `DNF`, `WDR`, `SICK`, `OTL` (over the time limit), `RJC` (rejected), or `""` for a finish. Show a value you don't know as written |
 | `result_delta_seconds` | official − seed, negative = faster; `null` with no seed, no official time, a status, or a `seed_course` |
 | `result_delta_better` | `result_delta_seconds < 0`; `null` when that is |
 

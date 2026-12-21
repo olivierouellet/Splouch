@@ -518,6 +518,8 @@ const TIME_WORDS = {{ {
     'DNF': t.status_dnf or 'Did not finish',
     'WDR': t.status_wdr or 'Withdrawn',
     'SICK': t.status_sick or 'Sick',
+    'OTL': t.status_otl or 'Over time limit',
+    'RJC': t.status_rjc or 'Rejected',
 } | tojson }};
 const NOT_SEEDED = {{ (t.not_seeded or 'Not seeded yet') | tojson }};
 // A session the meet file gives no name (docs/app.md `S-26`).

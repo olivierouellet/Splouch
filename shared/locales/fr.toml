@@ -194,6 +194,8 @@ status_dns     = "Non partant"
 status_dnf     = "Abandon"
 status_wdr     = "Forfait"
 status_sick    = "Malade"
+status_otl     = "Temps hors limite"
+status_rjc     = "Rejeté"
 
 [display]
 waiting_server  = "En attente du serveur de chronométrage"

@@ -193,6 +193,8 @@ status_dns     = "Did not start"
 status_dnf     = "Did not finish"
 status_wdr     = "Withdrawn"
 status_sick    = "Sick"
+status_otl     = "Over time limit"
+status_rjc     = "Rejected"
 
 # Native TV display (scoreboard/) — status messages shown instead of the board.
 [display]
