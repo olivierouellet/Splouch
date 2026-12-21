@@ -87,8 +87,10 @@ individual results, 14 relays), swum to the end. MM 11.85476, `BSDB_DDL_VERSION_
 `20260901` and `DB_DDL_VERSION_BASE` `20260801` in `bsglobal`. The site ran
 PostgreSQL **18** (EDB's Windows installer), not Splash's 15.5. MM's Lenex results export
 of the same database was compared lane by lane: all 438 results agree, with the same
-time and status. The database is not in the repository: it holds real swimmers and the
-meet's settings (see *Security* below).
+time and status. A second copy of the same meet, edited by hand in MM to set every result
+status it offers and to send heats back to unofficial, was compared the same way with its
+own export. Neither database is in the repository: they hold real swimmers and the meet's
+settings (see *Security* below).
 
 ### 1. Lenex concepts → tables
 
@@ -109,16 +111,37 @@ so the official time and the console's can be told apart.
 
 - **Times** are integer milliseconds (`140110` is 2:20.11). `0` is no time. `padtime`
   uses `2147483647` for none.
-- **`resultstatus`**, confirmed against the Lenex export:
+- **`resultstatus`**, confirmed against the Lenex exports (`swimresult` and `relay` alike):
 
-  | Value | Lenex | Count | Time |
-  | --- | --- | --- | --- |
-  | 0 | (finish) | 414 | kept |
-  | 2 | `DSQ` | 9 | kept |
-  | 3 | `DNS` | 1 | `0` |
-  | 6 | `WDR` | 14 | `0` |
+  | Value | Lenex `status` | MM's menu (en / fr / es) | In Lenex 3.0 | In `NON_FINISH_STATUSES` |
+  | --- | --- | --- | --- | --- |
+  | 0 | (none: a finish) | valid result / résultat valide / resultado válidos | — | — |
+  | 1 | `EXH` | exhibition swim / hors concours / exhibición | yes | no: a finish, on purpose |
+  | 2 | `DSQ` | disqualified / disqualifié / descalificado | yes | yes |
+  | 3 | `DNS` | did not start / forfait non déclaré / no presentado | yes | yes |
+  | 4 | `DNF` | did not finish / abandon / retirado | yes | yes |
+  | 5 | `DSQ` | disqualified (full) / disqualifié (antisport.) / disqualified (full) | yes | yes |
+  | 6 | `WDR` | withdrawn / forfait déclaré / baja | yes | yes |
+  | 12 | `SICK` | sick / malade / baja por enfermedad | yes | yes |
+  | 13 | `OTL` | out of time limit / temps hors limite / tiempo fuera de límite | no: Splash's | **no** |
+  | 14 | `ADV` | adverted / annoncé / amonestado | no: Splash's | **no** |
+  | 99 | `RJC` | rejected / rejeté / inscripciones rechazadas | no: Splash's | **no** |
 
-  `DNF`, `SICK` and `EXH` did not occur. The other values are not known yet.
+  - 5 is a disqualification for unsportsmanlike conduct (the French label is short for
+    *disqualifié pour un comportement antisportif*). Lenex has no code for it, so the
+    export writes a plain `DSQ`, and the database is the only place that tells the two
+    apart.
+  - In French, `DNS` is *forfait non déclaré* and `WDR` *forfait déclaré*: both are a
+    swimmer who did not swim, told apart by whether the withdrawal was announced.
+  - MM keeps the time typed or timed on the lane whatever the status, and the export
+    writes it too (in the edited copy, a `DNS` with 2:00.63). The reader drops it for a
+    non-finish, as the Lenex parser does.
+  - `OTL`, `ADV` and `RJC` are Splash's own codes. `ADV` (*amonestado*: cautioned) is a
+    warning on a swim that still counts; `OTL` is a swim over the event's time limit and
+    `RJC` a rejected entry. The Lenex parser keeps only `NON_FINISH_STATUSES`, so today
+    all three show as a plain finish with their time: right for `ADV`, doubtful for
+    `OTL` and `RJC`. That is a parser question as much as a reader one.
+  - `swimresult.lateentry` `T` is Lenex `late="yes"`.
 - **Times of day** (`heat.daytime`, `swimevent.officialat`) are stored on the date
   `1000-01-01`: only the time part means anything. The day comes from the session.
 
@@ -142,8 +165,21 @@ empty: nobody marked the referee's approval for the last event. So:
   approval, which starts the protest window. Splouch could show it (for example "approved
   at 10:35", or final 30 minutes later), but nothing in `S-22` needs it.
 
-The other `racestatus` values (entered, seeded, timed but not official) only show up in
-a meet in progress: that is the next capture.
+The edited copy sends three heats (two of event 20, one of event 21) back to unofficial:
+
+| `racestatus` | Lenex HEAT | Lenex EVENT |
+| --- | --- | --- |
+| 4 | `UNOFFICIAL` | `SEEDED`, as soon as one of its heats is 4 |
+| 5 | `OFFICIAL` | `OFFICIAL`, once every heat is 5 |
+
+- MM 11 writes the spec's `UNOFFICIAL`, not the `INOFFICIAL` that the comment in
+  `lenex_parser.py` attributes to Splash. Both are already in `SWUM_HEAT_STATUSES` and
+  out of `KEPT_HEAT_STATUSES`, so the parser drops these heats' results, as intended.
+- **`officialat` stays set** when a heat goes back to unofficial (events 20 and 21 keep
+  theirs). It is never enough on its own: a result is official only while its heat is 5.
+- Values 0 to 3 (a heat not swum yet, or swum with no results entered) did not occur. The
+  reader keeps 5 and nothing else, so it does not need them, but a meet in progress would
+  name them.
 
 ### 4. Meet identity and change marker
 
@@ -162,8 +198,7 @@ a meet in progress: that is the next capture.
 
 - The `.mdb` variant (gate item 5).
 - A second MM version.
-- The `racestatus` values of a meet in progress, and the `resultstatus` values that did not
-  occur.
+- `racestatus` 0 to 3, from a meet in progress.
 
 ### Security
 
@@ -255,7 +290,9 @@ cloud; skipped without one):
 
 ## Open points
 
-- A capture of a meet in progress (the `racestatus` values), and a second MM version.
+- A capture of a meet in progress (`racestatus` 0 to 3), and a second MM version.
+- Whether `OTL` and `RJC` count as a finish, in the Lenex parser and the reader (`ADV`
+  does: it is a caution).
 - Whether Splouch shows the referee's approval (`officialat`) and the end of the protest
   window, beyond what Lenex `OFFICIAL` gives.
 - Whether the database server needs a particular MM licence or edition.
