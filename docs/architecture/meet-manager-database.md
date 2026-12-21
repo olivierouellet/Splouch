@@ -1,7 +1,9 @@
 # Meet Manager results from its database server
 
-> **Not built.** It waits on one Meet Manager database to study; see
-> [Decision gate](#decision-gate-is-the-schema-readable-and-stable). If it passes, this
+> **Not built.** One real meet database has been studied (see
+> [Capture findings](#capture-findings-2026-12)): items 1 to 4 of the
+> [Decision gate](#decision-gate-is-the-schema-readable-and-stable) pass. It still waits on
+> the heat statuses of a meet in progress and on a second MM version. If it passes, this
 > becomes the live path for official results, with the Samba drop box
 > ([meet-manager-dropbox.md](meet-manager-dropbox.md)) as the fallback, and the FTP
 > receiver ([meet-manager-ftp.md](meet-manager-ftp.md)) is no longer needed.
@@ -77,6 +79,100 @@ schema drifts between versions.
   a version check can handle.
 - **Don't build it** if the results or the official flag can't be found without guessing,
   or if the schema moves between minor releases. The drop box stays the path.
+
+## Capture findings (2026-12)
+
+**Source.** One real one-session meet (December 2026, 22 events, 84 heats, 424
+individual results, 14 relays), swum to the end. MM 11.85476, `BSDB_DDL_VERSION_APPLICATION`
+`20260901` and `DB_DDL_VERSION_BASE` `20260801` in `bsglobal`. The site ran
+PostgreSQL **18** (EDB's Windows installer), not Splash's 15.5. MM's Lenex results export
+of the same database was compared lane by lane: all 438 results agree, with the same
+time and status. The database is not in the repository: it holds real swimmers and the
+meet's settings (see *Security* below).
+
+### 1. Lenex concepts → tables
+
+| Lenex | Table | Columns used |
+| --- | --- | --- |
+| MEET | `bsglobal`, row `MEETVALUES` | `NAME=S;…` in a `KEY=TYPE;value` text block, one per line |
+| SESSION | `swimsession` | `startdate` (date), `daytime` (time of day, on a dummy date), `sessionnumber` |
+| EVENT | `swimevent` | `eventnumber`, `round`, `swimsessionid`, `officialat` |
+| HEAT | `heat` | `swimeventid`, `heatnumber`, `racestatus` |
+| RESULT (individual) | `swimresult` | `heatid`, `lane`, `swimtime`, `resultstatus`, `athleteid` |
+| RESULT (relay) | `relay` | the same columns as `swimresult`: a relay row is its own entry and result |
+| SPLIT | `split`, `relaysplit` | `swimresultid`, `distance`, `swimtime` |
+
+`swimresult` and `relay` also carry `padtime` (the touchpad time) and `backuptime1` to `3`,
+so the official time and the console's can be told apart.
+
+### 2. Times and statuses
+
+- **Times** are integer milliseconds (`140110` is 2:20.11). `0` is no time. `padtime`
+  uses `2147483647` for none.
+- **`resultstatus`**, confirmed against the Lenex export:
+
+  | Value | Lenex | Count | Time |
+  | --- | --- | --- | --- |
+  | 0 | (finish) | 414 | kept |
+  | 2 | `DSQ` | 9 | kept |
+  | 3 | `DNS` | 1 | `0` |
+  | 6 | `WDR` | 14 | `0` |
+
+  `DNF`, `SICK` and `EXH` did not occur. The other values are not known yet.
+- **Times of day** (`heat.daytime`, `swimevent.officialat`) are stored on the date
+  `1000-01-01`: only the time part means anything. The day comes from the session.
+
+### 3. When a result is official
+
+How MM is used at the pool (from the site's operator):
+
+1. When every heat of an event is official, MM shows a green check with `???` beside it.
+2. The results are printed and taken to the referee.
+3. Once the referee accepts them, the operator double-clicks `???`, and MM shows the time
+   of that approval in its place. This is `swimevent.officialat`.
+4. Coaches then have 30 minutes to ask for a correction. After that, the results are final.
+
+In the capture every heat has `racestatus` 5, and the Lenex export writes every HEAT and
+EVENT `OFFICIAL`. Event 22 is `OFFICIAL` in the export too, although its `officialat` is
+empty: nobody marked the referee's approval for the last event. So:
+
+- **Lenex `OFFICIAL` = every heat at `racestatus` 5.** This is what `/mm` and the drop box
+  already show as official, and the database reader can give the same thing.
+- **`officialat`** is a later, stricter step that Lenex does not carry: the referee's
+  approval, which starts the protest window. Splouch could show it (for example "approved
+  at 10:35", or final 30 minutes later), but nothing in `S-22` needs it.
+
+The other `racestatus` values (entered, seeded, timed but not official) only show up in
+a meet in progress: that is the next capture.
+
+### 4. Meet identity and change marker
+
+- **`meet_uid`:** the Lenex MEET `name` is `MEETVALUES` `NAME`, and the SESSION `date` is
+  `swimsession.startdate`. Both are read as is, so the database gives the same `meet_uid`
+  as the start-list export.
+- **Change marker: `bsmessage`.** MM's clients notify each other through this table: an
+  auto-increment `bsmessageid`, `created`, and a text `data` like
+  `<client id>TBSNotificationMessage;HEAT;0;3;<heatid>` (also `SWIMRESULT`, `RELAY`,
+  `SWIMEVENT`, `ATHLETE`, `AGEGROUP`) or `TBSMsgCommand;…`. 11 client ids wrote to it during the meet. A
+  poll can read `max(bsmessageid)` and reread the results only when it moved.
+  `syncmodified`, present on most tables, is never filled. MM seems to prune old rows:
+  the capture keeps ids 903 to 3882.
+
+### 5. Not checked yet
+
+- The `.mdb` variant (gate item 5).
+- A second MM version.
+- The `racestatus` values of a meet in progress, and the `resultstatus` values that did not
+  occur.
+
+### Security
+
+- `bsglobal` keeps MM's settings in plain text, the SwimRankings app's meet password and
+  the organiser's contact details among them. A reader must select only the rows and
+  columns it needs, and no dump goes into `tests/` without the swimmers and these rows
+  anonymised.
+- The site's MM logged in as `postgres`, from the whole venue subnet. The read-only role
+  of the design below is not optional.
 
 ## Design (if the gate passes)
 
@@ -159,7 +255,9 @@ cloud; skipped without one):
 
 ## Open points
 
-- The capture above, and a second MM version.
+- A capture of a meet in progress (the `racestatus` values), and a second MM version.
+- Whether Splouch shows the referee's approval (`officialat`) and the end of the protest
+  window, beyond what Lenex `OFFICIAL` gives.
 - Whether the database server needs a particular MM licence or edition.
 - The `.mdb` variant: if capture item 5 shows the same schema, the Pi could read the
   `.mdb` from a Windows share with mdbtools, with no PostgreSQL. Reading an Access file
