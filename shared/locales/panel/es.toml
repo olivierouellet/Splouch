@@ -1108,6 +1108,35 @@ js_dropbox_unavailable      = "No instalado en esta Pi. Ejecute Reinstalar para 
 js_dropbox_last_ok          = "Último archivo: {file} a las {at}, competición actualizada."
 js_dropbox_last_added       = "Último archivo: {file} a las {at}, añadido y cargado como la competición."
 js_dropbox_last_err         = "Último archivo: {file} a las {at}: {error}"
+# Meet Manager's database server (routes/mm_database.py). `{…}` are filled in.
+mm_db_title                 = "Base de datos de Meet Manager"
+mm_db_hint                  = "Para una competición que Meet Manager guarda en un servidor PostgreSQL. La Pi lee en pocos segundos cada serie que se vuelve oficial allí, sin exportar nada. Las listas de salida siguen viniendo del archivo de la competición. Inicie sesión con el usuario de solo lectura de la guía de administración, nunca como postgres."
+mm_db_host                  = "Servidor (PC de Meet Manager)"
+mm_db_port                  = "Puerto"
+mm_db_name                  = "Base de datos"
+mm_db_user                  = "Usuario"
+mm_db_password              = "Contraseña"
+mm_db_password_kept         = "Guardada. Déjela en blanco para conservarla."
+mm_db_enabled               = "Leer los resultados oficiales de esta base de datos"
+mm_db_save                  = "Guardar"
+mm_db_test                  = "Probar la conexión"
+js_mm_db_ok                 = "Conectado: {meet}, estructura de Meet Manager {version}."
+js_mm_db_ok_other           = "Conectado: {meet}, estructura de Meet Manager {version}. No es la competición cargada: sus resultados no se usarán."
+js_mm_db_unreachable        = "No se pudo conectar: {detail}"
+js_mm_db_unrecognised       = "Conectado, pero Splouch no conoce esta estructura de base de datos ({detail})."
+js_mm_db_bad_host           = "Introduzca el nombre o la dirección del PC."
+js_mm_db_bad_port           = "El puerto es un número del 1 al 65535."
+js_mm_db_bad_database       = "Un nombre de base de datos lleva minúsculas y cifras, y empieza por una letra."
+js_mm_db_bad_user           = "Introduzca el usuario."
+js_mm_db_bad_password       = "La contraseña es demasiado larga o tiene caracteres que no se pueden teclear."
+js_mm_db_off                = "Desactivado."
+js_mm_db_no_meet            = "Activado, esperando que se cargue una competición."
+js_mm_db_test               = "En pausa mientras se ejecuta una sesión de prueba."
+js_mm_db_connected          = "Conectado a {database} desde las {since}."
+js_mm_db_changed            = "Conectado a {database}. Último cambio a las {changed}."
+js_mm_db_unreachable_since  = "Inaccesible desde las {since}: {detail}. Los últimos resultados se mantienen."
+js_mm_db_unrecognised_since = "Detenido: estructura no reconocida ({detail})."
+js_mm_db_other_meet         = "La base de datos contiene otra competición ({meet}): sus resultados no se usan."
 
 [chrome]
 # Panel furniture both operator pages draw: the sidebar, its toggle, and the
@@ -1167,6 +1196,17 @@ help_3        = "Súbalo aquí. Repita cuando se validen más series."
 dropbox_last  = "Último recibido por el buzón"
 dropbox_done  = "Archivo de competición recibido por el buzón."
 help_dropbox  = "Con el buzón activado (Ajustes → Competición), guarde el archivo en la carpeta compartida de la Pi: se lee en pocos segundos."
+# Meet Manager's database server, read live (Settings → Meet Setup). `{database}`,
+# `{version}`, `{since}`, `{changed}`, `{meet}` and `{detail}` are filled in.
+database        = "Base de datos de Meet Manager"
+database_done   = "Nuevos resultados oficiales de la base de datos de Meet Manager."
+db_connected    = "conectada a {database}."
+db_changed      = "conectada a {database}, último cambio a las {changed}."
+db_unreachable  = "inaccesible desde las {since} ({detail}). Los últimos resultados se mantienen."
+db_unrecognised = "estructura no reconocida ({detail}). Suba el archivo aquí o use el buzón."
+db_other_meet   = "contiene otra competición ({meet}). Sus resultados no se usan."
+db_test         = "en pausa mientras se ejecuta una sesión de prueba."
+db_no_meet      = "esperando que se cargue una competición."
 
 [help]
 # /ayuda — ver en.toml.

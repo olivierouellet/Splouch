@@ -62,6 +62,10 @@ LOGS_DIR = os.path.join(SCOREBOARD_DIR, "logs")
 # the PC running Splash Meet Manager writes the meet file as heats are validated
 # (routes/dropbox.py). Nothing stays in it: each file is read once, then deleted.
 DROPBOX_DIR = os.path.join(SCOREBOARD_DIR, "dropbox")
+# One file per meet (`<meet_uid>.json`) of the official results last read from
+# Splash Meet Manager's database (routes/mm_database.py), so they survive a restart
+# and a lost connection. Rewritten whole, and only when a result changed.
+MM_DATABASE_DIR = os.path.join(SCOREBOARD_DIR, "mm_database")
 THEME_FOLDER = os.path.join(app_dir, "themes")
 CUSTOM_THEME_FOLDER = os.path.join(SCOREBOARD_DIR, "themes")
 CUSTOM_DECODERS_FOLDER = os.path.join(SCOREBOARD_DIR, "console_decoders")

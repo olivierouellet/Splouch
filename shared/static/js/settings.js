@@ -281,6 +281,111 @@ function dropboxOff() {
 }
 document.addEventListener('DOMContentLoaded', dropboxStatus);
 
+// ── Meet Manager database ─────────────────────────────────────────────────
+// Meet Manager's database server, read live for official results
+// (routes/mm_database.py). The password is never sent back: blank keeps it.
+var _MM_DB_STATES = {
+    off: 'js_mm_db_off',
+    no_meet: 'js_mm_db_no_meet',
+    test: 'js_mm_db_test',
+    connected: 'js_mm_db_connected',
+    unreachable: 'js_mm_db_unreachable_since',
+    unrecognised: 'js_mm_db_unrecognised_since',
+    other_meet: 'js_mm_db_other_meet',
+};
+function _mmDbField(id) {
+    return document.getElementById('mm-db-' + id);
+}
+function _mmDbShow(d) {
+    var st = d.status || {};
+    var el = document.getElementById('mm-db-state');
+    var key = st.state === 'connected' && st.changed ? 'js_mm_db_changed' : _MM_DB_STATES[st.state];
+    _statusColor(
+        el,
+        st.state === 'connected'
+            ? 'ok'
+            : st.state === 'off' || st.state === 'no_meet'
+              ? 'muted'
+              : 'err',
+    );
+    el.textContent = key ? _fill(T[key], st) : '';
+    _mmDbField('host').value = d.host || '';
+    _mmDbField('port').value = d.port || 5432;
+    _mmDbField('name').value = d.database || '';
+    _mmDbField('user').value = d.user || '';
+    _mmDbField('enabled').checked = !!d.enabled;
+    var pw = _mmDbField('password');
+    pw.value = '';
+    pw.placeholder = d.password_set ? pw.getAttribute('data-kept') : '';
+}
+function _mmDbBody() {
+    return {
+        enabled: _mmDbField('enabled').checked,
+        host: _mmDbField('host').value,
+        port: parseInt(_mmDbField('port').value, 10) || 0,
+        database: _mmDbField('name').value,
+        user: _mmDbField('user').value,
+        password: _mmDbField('password').value,
+    };
+}
+function _mmDbSend(url, done) {
+    var msg = document.getElementById('mm-db-msg');
+    _statusColor(msg, 'muted');
+    msg.textContent = T.js_checking;
+    fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(_mmDbBody()),
+    })
+        .then(function (r) {
+            return r.json();
+        })
+        .then(function (d) {
+            if (d.error && typeof d.error === 'string' && T['js_mm_db_bad_' + d.error]) {
+                _statusColor(msg, 'err');
+                msg.textContent = T['js_mm_db_bad_' + d.error];
+                return;
+            }
+            if (d.detail && !d.error) {
+                _statusColor(msg, 'err');
+                msg.textContent = T.js_update_failed;
+                return;
+            }
+            done(d, msg);
+        })
+        .catch(function () {
+            _statusColor(msg, 'err');
+            msg.textContent = T.js_update_failed;
+        });
+}
+function mmDbSave() {
+    _mmDbSend('/mm_database', function (d, msg) {
+        msg.textContent = '';
+        _mmDbShow(d);
+    });
+}
+function mmDbTest() {
+    _mmDbSend('/mm_database_test', function (d, msg) {
+        if (d.ok) {
+            _statusColor(msg, d.same_meet ? 'ok' : 'err');
+            msg.textContent = _fill(d.same_meet ? T.js_mm_db_ok : T.js_mm_db_ok_other, d);
+        } else {
+            _statusColor(msg, 'err');
+            msg.textContent = _fill(T['js_mm_db_' + d.error] || T.js_update_failed, d);
+        }
+    });
+}
+function mmDbStatus() {
+    if (!document.getElementById('mm-db-card')) return;
+    fetch('/mm_database')
+        .then(function (r) {
+            return r.json();
+        })
+        .then(_mmDbShow)
+        .catch(function () {});
+}
+document.addEventListener('DOMContentLoaded', mmDbStatus);
+
 // ── Status colours ─────────────────────────────────────────────────────────
 // Toggle Bootstrap's semantic (theme-aware) text colours instead of inline hex,
 // so "OK" greens / errors stay legible in BS5 dark mode.

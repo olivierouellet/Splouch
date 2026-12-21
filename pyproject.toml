@@ -18,6 +18,10 @@ dependencies = [
     # extra — the page is part of the server, and a Pi that cannot draw its own
     # code is a Pi whose operator has no way to put it on a poster.
     "segno>=1.6",
+    # Splash Meet Manager's database server, read for official results
+    # (server/routes/mm_database.py). The binary wheel carries its own libpq, so
+    # no Pi needs an apt package for it; imported only once the reader is on.
+    "psycopg[binary]",
 ]
 
 # Qt TV display (scoreboard/). Optional so the server Pi and the cloud VM never
@@ -37,9 +41,9 @@ scoreboard = ["pyside6-essentials>=6.5"]
 [dependency-groups]
 dev = [
     "diff-cover",
-    # The control plane's store (cloud/cloud_db.py); its tests need a Postgres,
-    # from TEST_DATABASE_URL, and skip without one.
-    "psycopg[binary]",
+    # The control plane's store (cloud/cloud_db.py), with psycopg itself from the
+    # server's dependencies above; its tests need a Postgres, from
+    # TEST_DATABASE_URL, and skip without one.
     "psycopg-pool",
     # The cloud's heat notifications (cloud/cloud_push.py): HTTP/2 for APNs, and the
     # JWTs both APNs and FCM authenticate with.

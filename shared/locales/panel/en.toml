@@ -1118,6 +1118,35 @@ js_dropbox_unavailable      = "Not installed on this Pi. Run Reinstall to add it
 js_dropbox_last_ok          = "Last file: {file} at {at}, meet updated."
 js_dropbox_last_added       = "Last file: {file} at {at}, added and loaded as the meet."
 js_dropbox_last_err         = "Last file: {file} at {at}: {error}"
+# Meet Manager's database server (routes/mm_database.py). `{…}` are filled in.
+mm_db_title                 = "Meet Manager database"
+mm_db_hint                  = "For a meet Meet Manager keeps on a PostgreSQL server. The Pi reads each heat made official there within seconds, with no export. Start lists still come from the meet file. Sign in with the read-only login from the Admin Guide, never as postgres."
+mm_db_host                  = "Server (Meet Manager's PC)"
+mm_db_port                  = "Port"
+mm_db_name                  = "Database"
+mm_db_user                  = "Login"
+mm_db_password              = "Password"
+mm_db_password_kept         = "Saved. Leave blank to keep it."
+mm_db_enabled               = "Read official results from this database"
+mm_db_save                  = "Save"
+mm_db_test                  = "Test connection"
+js_mm_db_ok                 = "Connected: {meet}, Meet Manager layout {version}."
+js_mm_db_ok_other           = "Connected: {meet}, Meet Manager layout {version}. It is not the loaded meet, so its results will not be used."
+js_mm_db_unreachable        = "Could not connect: {detail}"
+js_mm_db_unrecognised       = "Connected, but the database layout is not one Splouch knows ({detail})."
+js_mm_db_bad_host           = "Enter the PC's name or address."
+js_mm_db_bad_port           = "The port is a number from 1 to 65535."
+js_mm_db_bad_database       = "Database names are lowercase letters and digits, starting with a letter."
+js_mm_db_bad_user           = "Enter the login name."
+js_mm_db_bad_password       = "The password is too long or holds characters that cannot be typed."
+js_mm_db_off                = "Off."
+js_mm_db_no_meet            = "On, waiting for a meet to be loaded."
+js_mm_db_test               = "Paused while a test session runs."
+js_mm_db_connected          = "Connected to {database} since {since}."
+js_mm_db_changed            = "Connected to {database}. Last change at {changed}."
+js_mm_db_unreachable_since  = "Unreachable since {since}: {detail}. The last results stay."
+js_mm_db_unrecognised_since = "Stopped: layout not recognised ({detail})."
+js_mm_db_other_meet         = "The database holds another meet ({meet}): its results are not used."
 
 [chrome]
 # Panel furniture both operator pages draw: the sidebar, its toggle, and the
@@ -1183,6 +1212,17 @@ help_3        = "Upload it here. Do it again whenever more heats are validated."
 dropbox_last  = "Last from the drop box"
 dropbox_done  = "Meet file received from the drop box."
 help_dropbox  = "With the drop box on (Settings → Meet Setup), save the file into the Pi's shared folder instead: it is read within a few seconds."
+# Meet Manager's database server, read live (Settings → Meet Setup). `{database}`,
+# `{version}`, `{since}`, `{changed}`, `{meet}` and `{detail}` are filled in.
+database        = "Meet Manager database"
+database_done   = "New official results from the Meet Manager database."
+db_connected    = "connected to {database}."
+db_changed      = "connected to {database}, last change at {changed}."
+db_unreachable  = "unreachable since {since} ({detail}). The last results stay."
+db_unrecognised = "layout not recognised ({detail}). Upload the file here or use the drop box."
+db_other_meet   = "holds another meet ({meet}). Its results are not used."
+db_test         = "paused while a test session runs."
+db_no_meet      = "waiting for a meet to be loaded."
 
 [help]
 # /help (/aide in French, /ayuda in Spanish) — the pages this Pi serves, with

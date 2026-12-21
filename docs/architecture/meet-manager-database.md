@@ -1,12 +1,14 @@
 # Meet Manager results from its database server
 
-> **Not built.** One real meet database has been studied, with every result and heat
-> status MM offers (see [Capture findings](#capture-findings-2026-12)): items 1 to 4 of the
-> [Decision gate](#decision-gate-is-the-schema-readable-and-stable) pass. It still waits on
-> a second MM version. If it passes, this
-> becomes the live path for official results, with the Samba drop box
-> ([meet-manager-dropbox.md](meet-manager-dropbox.md)) as the fallback, and the FTP
-> receiver ([meet-manager-ftp.md](meet-manager-ftp.md)) is no longer needed.
+> **Built** (`server/routes/mm_database.py`), from one MM version: items 1 to 4 of the
+> [Decision gate](#decision-gate-is-the-schema-readable-and-stable) pass on one real meet
+> database, with every result and heat status MM offers (see
+> [Capture findings](#capture-findings-2026-12)). The second MM version the gate asks for
+> is still owed: a layout that differs stops the reader rather than being guessed at. It
+> is the live path for official results, with the Samba drop box
+> ([meet-manager-dropbox.md](meet-manager-dropbox.md)) and `/mm` alongside, and the FTP
+> receiver ([meet-manager-ftp.md](meet-manager-ftp.md)) is no longer needed. Not yet run
+> on a Pi.
 
 ## Context
 
@@ -218,47 +220,62 @@ offers for a heat that has not been swum:
 - The site's MM logged in as `postgres`, from the whole venue subnet. The read-only role
   of the design below is not optional.
 
-## Design (if the gate passes)
+## Design
+
+As built. Where the build parted from the plan, the bullet says so.
 
 ### 1. Connecting to the MM database
 
 - **The Pi pulls.** The server Pi connects to PostgreSQL on the MM PC (port 5432) over
   the venue LAN. Nothing on the Pi listens, so `ufw` doesn't change. The PC needs its
   `pg_hba.conf` line and a Windows Firewall rule for 5432, scoped to the LAN.
-- **A read-only role, never `postgres`.** `docs/admin.md` gives the operator a short SQL
-  script to run once in pgAdmin: create a `splouch` login, `GRANT CONNECT` on the meet
-  database, `GRANT SELECT` on the tables MM uses (and `ALTER DEFAULT PRIVILEGES`, so a
-  database MM creates later is readable too). The Pi then can't change or delete
-  anything in the official results, even through a bug of ours.
+- **A read-only role, never `postgres`.** `docs/admin.md` gives the operator two short
+  SQL scripts for pgAdmin: once per server, a `splouch` login; once per meet database,
+  `GRANT CONNECT` on it, `USAGE` on `public` and `SELECT` on the six tables the reader
+  uses. The Pi then can't change or delete anything in the official results, even
+  through a bug of ours. *Changed:* no `ALTER DEFAULT PRIVILEGES`. Default privileges are
+  per database, so they would have to go into `template1`, and they would grant every
+  table MM makes, not six; a meet database is set up by hand in pgAdmin anyway, so three
+  more lines there keep the grant to what is read. `bsglobal` still can't be narrowed to
+  its two rows: the login can read MM's settings, which `docs/admin.md` says.
 - **Settings:** off by default. Host, database name, user and password, set in
   Settings → Meet Setup, with a *Test connection* button that reports the MM version
-  found and whether the schema is one we know. The password is stored the way the
-  drop box's is.
-- **psycopg 3.** It is already used by the cloud, but only in the `dev` group of
-  `pyproject.toml`. It would move to the server's dependencies, with psycopg's binary
-  wheel for `aarch64` checked on the Pi. Licence table in `docs/development.md`.
+  found and whether the schema is one we know. *Changed:* the drop box's password lives
+  only in Samba, so this one is in `settings.json` (mode 0600, and in a Settings backup
+  like the rest), out of the generic Settings form, and never sent back to a page.
+- **psycopg 3**, `psycopg[binary]`, now a server dependency: its wheel carries libpq,
+  and `uv.lock` has the `manylinux_2_28_aarch64` one for Python 3.13. Imported only once
+  the reader connects. (The licence table in `docs/development.md` is for frontend
+  assets, so it has no row for it.) Still to see: the wheel installing on a Pi.
 - **PostgreSQL only** at first. MariaDB/MySQL would need a second driver and a second
   set of queries; add them only if a site asks.
 
 ### 2. Reading results
 
 - A daemon thread, like the drop box watcher, polls every 5 s while a meet is loaded and
-  no test session is running. It uses the change marker if capture item 4 found one,
-  otherwise a results query small enough to run on every poll.
+  no test session is running. Each poll reads `max(bsmessageid)`; the results are read
+  again only when it moved, the loaded meet changed, or a minute went by (MM prunes
+  `bsmessage`, and a notification it never wrote must not hide a result for long).
 - **Read-only transactions** (`SET TRANSACTION READ ONLY`), short, with a statement
   timeout, so a slow query never holds anything MM needs.
 - **Same meet only.** The database's meet name and session dates go through the same
   `meet_uid` computation as the Lenex start list. A different meet is refused and logged,
   and never replaces the loaded one.
-- **Results only.** The queries build the same `LenexData.results` shape the Lenex parser
-  produces, `{ev: {heat: {lane: {"time", "status"}}}}`, with the same rule on heat status:
-  official heats kept, unofficial ones dropped. They are merged into the loaded meet's
-  results, and the schedule is emitted as `_reload_same_meet` does. Start lists still
-  come from the Lenex file; reseeds and scratches keep going through `/mm` or the drop
-  box.
-- The merged results persist in a side file next to the meet, like
-  `<meet_uid>.console.jsonl`, so they survive a restart and a lost connection. The running
-  heat, timers and console times are untouched.
+- **Results only, by MM's heat id.** The Lenex export writes MM's own `heatid` on each
+  HEAT, so the parser keeps them per round (`heat_ids`) and the database's results are
+  matched to the loaded meet's heats by id: no round numbering to translate. The rule
+  on heat status is the parser's: `racestatus` 5 (`OFFICIAL`) keeps its results, 3 and 4
+  don't, and a heat with no status keeps them too, as the parser keeps a HEAT without a
+  `status` (a heat timed by hand can be one). On all three captures, the reader's
+  results equal what the parser reads in MM's own export of the same database, heat by
+  heat. `state` then builds the meet from the file with the database's heats on top,
+  and the schedule is announced as `_reload_same_meet` does. Start lists still come from
+  the Lenex file; reseeds and scratches keep going through `/mm` or the drop box. Which
+  round of a shared number is live is still the file's to say.
+- The database's results persist in `~/SplouchData/mm_database/<meet_uid>.json`,
+  rewritten whole only when one changed, so they survive a restart and a lost connection.
+  Nothing is written during a test session. The running heat, timers and console times
+  are untouched.
 
 ### 3. Failing safely
 
@@ -270,13 +287,16 @@ offers for a heat that has not been swum:
   results in place, retries with a backoff, and shows "Meet Manager database unreachable
   since …" on `/mm`. Nothing on the board changes.
 - The drop box and `/mm` keep working alongside. A Lenex file that arrives replaces the
-  start lists as today; database results for heats it also carries must agree with it,
-  and the newer of the two wins.
+  start lists as today. *Changed:* rather than "the newer wins", every heat the database
+  holds follows the database, and the rest follow the file. The database is MM's state
+  as of the last read, and a file can only be as new as that: a heat MM takes back from
+  official loses the results an older export gave it.
 
 ### 4. Showing it
 
 - `/mm` shows "Connected to Meet Manager database `<name>`, last change at …" and the same
-  "heats official" summary as an upload.
+  "heats official" summary as an upload. Settings → Meet Setup has the card, with its
+  state.
 - `docs/admin.md`, in English and French: installing PostgreSQL from Splash's installer,
   the `pg_hba.conf` line (narrowed to the venue subnet, not `0.0.0.0/0`), the firewall
   rule, the read-only role script, and the Settings card.
@@ -284,22 +304,34 @@ offers for a heat that has not been swum:
 
 ## Tests
 
-Against a local Postgres loaded from the captured dump (`TEST_DATABASE_URL`, as for the
-cloud; skipped without one):
+`tests/test_mm_database.py`. *Changed:* the fixture is made up, in MM 11's layout, not a
+dump of the capture, which holds real swimmers and MM's settings. Most of it needs no
+database: the reader is given a stand-in for the server.
 
-- the fixture's official heats reach `/schedule.json` with `result_time` and `official`;
-  the unofficial heat does not; the DSQ and the relay come through;
+- the official heats reach the Schedule with `result_time` and `official`; the
+  unofficial heat does not; the DSQ and the relay come through; every `resultstatus`
+  reads as the export would;
+- a heat taken back from official loses the file's results; a heat the database does
+  not hold keeps them; a re-exported file keeps the database's;
 - another meet's database is refused and the loaded meet is unchanged;
-- a column renamed in the fixture stops the reader with the "not recognised" message;
-- a dropped connection keeps the last results, and a reconnect picks up new ones;
-- results survive a restart through the side file;
+- a layout without a column it reads stops the reader with the "not recognised" state;
+- a dropped connection keeps the last results, waits longer before each retry, and a
+  reconnect picks up new ones;
+- the results survive a restart through the side file, and a test session writes none;
 - the reader doesn't start while the setting is off, nor during a test session;
-- the role script, run on the fixture, gives a login that can `SELECT` and cannot
-  `UPDATE`.
+- the password is never sent back, a blank one keeps the saved one, and settings it
+  could not use are refused.
+
+Against a real PostgreSQL (`TEST_DATABASE_URL`, as for the cloud; skipped without one):
+the queries on the fixture, a renamed column, a read-only session that cannot write,
+and the per-meet script from `docs/admin.md`, which gives a role that can `SELECT` the
+six tables, cannot `UPDATE`, and cannot read any other.
 
 ## Open points
 
 - A second MM version.
+- On a Pi and at a pool: the `psycopg` wheel installing, the reader against MM's server
+  over the venue network, and MM's own clients not slowed by it.
 - Whether Splouch shows the referee's approval (`officialat`) and the end of the protest
   window, beyond what Lenex `OFFICIAL` gives.
 - Whether the database server needs a particular MM licence or edition.
@@ -307,4 +339,3 @@ cloud; skipped without one):
   `.mdb` from a Windows share with mdbtools, with no PostgreSQL. Reading an Access file
   while MM writes it is less safe than reading a server, so it would come after the
   PostgreSQL path, if at all.
-- Load on the MM PC on a busy session, with MM's own clients and our 5 s poll.

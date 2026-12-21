@@ -58,6 +58,65 @@ Append `?test` to `/live` to overlay mode buttons (Intro, Running, Results, Next
      it writes alongside are deleted.
    - If the name does not resolve, use the Pi's address from **Settings → Network**:
      `\\<address>\dropbox`. Turn the share off in the same place after the meet.
+7. *Or*, with Meet Manager on a **PostgreSQL server** (*File → Open Meet from Server*),
+   let the Pi read the results from the meet's database: no export at all. See
+   [Meet Manager's database](#meet-managers-database).
+
+### Meet Manager's database
+
+Meet Manager can keep a meet in a PostgreSQL database instead of its `.mdb` file, one
+database per meet. The Pi then reads each heat from it once Meet Manager marks it
+official, within about five seconds. Start lists still come from the meet file: after a
+reseed or a scratch, export and upload it (or use the drop box) as usual.
+
+**On the PC that runs PostgreSQL, once:**
+
+1. In PostgreSQL's `pg_hba.conf`, let the venue network in, and no more. For a network
+   whose addresses start with `192.168.1.`:
+   `host all all 192.168.1.0/24 scram-sha-256`. Restart the PostgreSQL service.
+2. Open port 5432 to the venue network, from an administrator command prompt:
+   `netsh advfirewall firewall add rule name="PostgreSQL for Splouch" dir=in action=allow protocol=TCP localport=5432 remoteip=localsubnet`
+3. In pgAdmin, open the Query Tool on the `postgres` database and create the Pi's own
+   login. Choose its password; the Pi never signs in as `postgres`.
+
+   ```sql
+   -- Once per server: the login the Pi reads with.
+   CREATE ROLE splouch LOGIN PASSWORD 'choose-a-password';
+   ```
+
+**For each meet**, once Meet Manager has opened its database: in pgAdmin, open the Query
+Tool on the meet's database and let `splouch` read the six tables Splouch uses, and
+nothing else. Put the database's name in place of `<meet database>`.
+
+```sql
+-- For each meet database, connected to it as postgres.
+GRANT CONNECT ON DATABASE <meet database> TO splouch;
+GRANT USAGE ON SCHEMA public TO splouch;
+GRANT SELECT ON bsglobal, bsmessage, swimsession, heat, swimresult, relay TO splouch;
+```
+
+`bsglobal` is where Meet Manager keeps its settings, the SwimRankings app's meet password
+among them. The Pi reads two rows of it (the meet's name and the layout's version), but
+the login can read it all: keep its password as you would Meet Manager's.
+
+**On the Pi:** **Settings → Meet Setup → Meet Manager database**. Enter the PC's name or
+address, port `5432`, the meet's database, `splouch` and its password, and click **Test
+connection**: it names the meet it found and says whether it is the loaded one. Tick
+**Read official results from this database** and click **Save**. `/mm` then says how the
+reader is doing:
+
+- *connected*: each change Meet Manager makes is read within about five seconds, and
+  `/mm` lists what it changed as it does for an upload.
+- *unreachable*: the PC is asleep, the cable out or PostgreSQL stopped. The last results
+  stay on every screen, and the Pi keeps trying, less often each time.
+- *holds another meet*: the database is not the loaded meet's (another name or other
+  session dates). Nothing of it is used.
+- *layout not recognised*: a Meet Manager version that keeps its tables another way. The
+  Pi stops reading it; upload the file on `/mm` or use the drop box instead.
+
+Uploads on `/mm` and the drop box keep working alongside. The results read last are kept
+in `~/SplouchData/mm_database/`, so a restart does not lose them. Untick the box after
+the meet.
 
 > Prefer the command line? See [Manual and CLI reference](#manual-and-cli-reference) for
 > placing meet files directly in `~/SplouchData/meet/`.
@@ -113,6 +172,7 @@ stays open on the LAN, as the displays need it.
 | `~/SplouchData/icons/` | Home-screen icon for the phone pages (Cloud tab) |
 | `~/SplouchData/picker/` | Meet image shown on the cloud's meet picker (Cloud tab) |
 | `~/SplouchData/logs/` | Logs saved from the Logs tab |
+| `~/SplouchData/mm_database/` | The official results last read from [Meet Manager's database](#meet-managers-database), one file per meet |
 | `~/SplouchData/recorded/` | Custom recorded sessions for playback in the Test tab |
 | `~/SplouchData/test_meet/` | Start lists for a running test session — cleared when it ends, never mixed with `meet/` |
 | `~/SplouchData/themes/` | Custom theme `.toml` files |
@@ -456,6 +516,72 @@ navigateur connecté avec la page **Manuel**.
      cochez *Fichier Lenex Splash*. Les PDF écrits à côté sont supprimés.
    - Si le nom ne répond pas, utilisez l'adresse du Pi indiquée dans **Réglages → Réseau** :
      `\\<adresse>\dropbox`. Désactivez le partage au même endroit après la compétition.
+7. *Ou*, si Meet Manager tourne sur un **serveur PostgreSQL** (*Fichier → Ouvrir une
+   compétition depuis le serveur*), laissez le Pi lire les résultats dans la base de
+   données de la compétition : plus aucune exportation. Voir
+   [La base de données de Meet Manager](#la-base-de-données-de-meet-manager).
+
+#### La base de données de Meet Manager
+
+Meet Manager peut garder une compétition dans une base de données PostgreSQL plutôt que
+dans son fichier `.mdb`, une base par compétition. Le Pi y lit alors chaque série dès que
+Meet Manager la rend officielle, en cinq secondes environ. Les listes de départ viennent
+toujours du fichier de compétition : après un reclassement ou un forfait, exportez-le et
+téléversez-le (ou passez par le dépôt) comme d'habitude.
+
+**Sur le PC où tourne PostgreSQL, une fois :**
+
+1. Dans le `pg_hba.conf` de PostgreSQL, laissez entrer le réseau de la piscine, et rien
+   de plus. Pour un réseau dont les adresses commencent par `192.168.1.` :
+   `host all all 192.168.1.0/24 scram-sha-256`. Redémarrez le service PostgreSQL.
+2. Ouvrez le port 5432 au réseau de la piscine, depuis une invite de commandes en
+   administrateur :
+   `netsh advfirewall firewall add rule name="PostgreSQL for Splouch" dir=in action=allow protocol=TCP localport=5432 remoteip=localsubnet`
+3. Dans pgAdmin, ouvrez l'outil de requête sur la base `postgres` et créez l'identifiant
+   du Pi. Choisissez son mot de passe ; le Pi ne se connecte jamais en tant que
+   `postgres`.
+
+   ```sql
+   -- Une fois par serveur : l'identifiant avec lequel le Pi lit.
+   CREATE ROLE splouch LOGIN PASSWORD 'choisissez-un-mot-de-passe';
+   ```
+
+**Pour chaque compétition**, une fois que Meet Manager a ouvert sa base : dans pgAdmin,
+ouvrez l'outil de requête sur la base de la compétition et laissez `splouch` lire les six
+tables dont Splouch se sert, et rien d'autre. Mettez le nom de la base à la place de
+`<meet database>`.
+
+```sql
+-- Pour chaque base de compétition, connecté à celle-ci en tant que postgres.
+GRANT CONNECT ON DATABASE <meet database> TO splouch;
+GRANT USAGE ON SCHEMA public TO splouch;
+GRANT SELECT ON bsglobal, bsmessage, swimsession, heat, swimresult, relay TO splouch;
+```
+
+`bsglobal` est l'endroit où Meet Manager garde ses réglages, dont le mot de passe de la
+compétition pour l'application SwimRankings. Le Pi en lit deux lignes (le nom de la
+compétition et la version de la structure), mais l'identifiant peut tout lire : gardez son
+mot de passe comme celui de Meet Manager.
+
+**Sur le Pi :** **Réglages → Compétition → Base de données Meet Manager**. Entrez le nom
+ou l'adresse du PC, le port `5432`, la base de la compétition, `splouch` et son mot de
+passe, puis cliquez sur **Tester la connexion** : le Pi nomme la compétition trouvée et
+dit si c'est celle qui est chargée. Cochez **Lire les résultats officiels dans cette base
+de données** et cliquez sur **Enregistrer**. `/mm` dit alors où en est la lecture :
+
+- *connectée* : chaque changement fait dans Meet Manager est lu en cinq secondes environ,
+  et `/mm` liste ce qui a changé, comme pour un téléversement.
+- *injoignable* : le PC est en veille, le câble débranché ou PostgreSQL arrêté. Les
+  derniers résultats restent sur tous les écrans, et le Pi réessaie, de moins en moins
+  souvent.
+- *contient une autre compétition* : la base n'est pas celle de la compétition chargée
+  (autre nom ou autres dates de session). Rien n'en est utilisé.
+- *structure non reconnue* : une version de Meet Manager qui range ses tables autrement.
+  Le Pi arrête de la lire ; téléversez le fichier sur `/mm` ou passez par le dépôt.
+
+Les téléversements sur `/mm` et le dépôt continuent de fonctionner à côté. Les derniers
+résultats lus sont gardés dans `~/SplouchData/mm_database/`, si bien qu'un redémarrage ne
+les perd pas. Décochez la case après la compétition.
 
 > Vous préférez la ligne de commande ? Voir [Référence manuelle et CLI](#référence-manuelle-et-cli)
 > pour déposer les fichiers de compétition directement dans `~/SplouchData/meet/`.
@@ -511,6 +637,7 @@ en ont besoin.
 | `~/SplouchData/icons/` | Icône d'écran d'accueil des pages mobiles (onglet Nuage) |
 | `~/SplouchData/picker/` | Image de la compétition dans le sélecteur du cloud (onglet Nuage) |
 | `~/SplouchData/logs/` | Journaux enregistrés depuis l'onglet Journaux |
+| `~/SplouchData/mm_database/` | Les derniers résultats officiels lus dans [la base de données de Meet Manager](#la-base-de-données-de-meet-manager), un fichier par compétition |
 | `~/SplouchData/recorded/` | Sessions enregistrées pour la lecture dans l'onglet Test |
 | `~/SplouchData/test_meet/` | Listes de départ d'une session de test en cours — vidé à la fin, jamais mêlé à `meet/` |
 | `~/SplouchData/themes/` | Thèmes personnalisés `.toml` |

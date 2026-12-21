@@ -342,6 +342,14 @@ _NOT_SWEPT = {
     "active_picker_image",
     "last_meet_file",
     "allowed_hosts",
+    # Meet Manager's database (routes/mm_database.py): checked and saved by its
+    # own handler, and the password is never sent back to a page.
+    "mm_db_enabled",
+    "mm_db_host",
+    "mm_db_port",
+    "mm_db_name",
+    "mm_db_user",
+    "mm_db_password",
 }
 
 

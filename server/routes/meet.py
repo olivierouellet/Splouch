@@ -16,6 +16,7 @@ from meet_data import (
 )
 from meet_parsers.meet_file import meet_files
 from routes.dropbox import last_received
+from routes.mm_database import status as mm_database_status
 from web import client_strings, redirect, render, require_login, require_role
 
 router = APIRouter(tags=["Meet"])
@@ -171,6 +172,7 @@ def route_mm(request: Request):
         ),
         **_mm_progress(),
         dropbox=last_received(),
+        database=mm_database_status(),
         theme_colors={
             **state.DEFAULT_THEME_COLORS,
             **state.settings.get("theme_colors", {}),
@@ -191,6 +193,7 @@ def route_mm_status(request: Request):
         **_mm_progress(),
         "has_meet": bool(state._active_meet_file),
         "dropbox": last_received(),
+        "database": mm_database_status(),
     }
 
 
@@ -226,6 +229,7 @@ def route_meet_delete(request: Request):
             os.remove(filepath)
             if state._active_meet_file == filename:
                 state.discard_console_times()
+                state.discard_mm_db_results()
                 state.clear_meet()
                 state._active_meet_file = ""
                 state._active_meet_uid = ""

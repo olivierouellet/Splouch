@@ -11,7 +11,11 @@
 
    A file saved into the Meet Manager drop box (routes/dropbox.py) lands the same
    way with nobody here: the page asks `/mm_status` every few seconds, and shows
-   what such a file changed as if it had been uploaded. #}
+   what such a file changed as if it had been uploaded.
+
+   With Meet Manager's database server read (routes/mm_database.py), results need
+   no file at all: the same status says how the reader is doing, and what its last
+   read changed. #}
 <!DOCTYPE html>
 <html lang="{{ lang | default('en', true) }}">
 <head>
@@ -117,6 +121,7 @@
 <div class="muted">{{ t.last_upload }}: <span id="updated">{{ updated_at or t.never }}</span></div>
 <div class="muted">{{ t.dropbox_last }}: <span id="dropbox">{{ (dropbox.at ~ ' — ' ~ dropbox.file) if dropbox else t.never }}</span></div>
 <div id="dropbox-error" class="err-line" role="status">{{ dropbox.error if dropbox and not dropbox.ok else '' }}</div>
+<div id="database" class="muted" role="status"></div>
 
 <div id="drop">
     <button type="button" id="pick">{{ t.upload }}</button>
@@ -217,6 +222,22 @@ function upload(file) {
         .finally(function() { pick.disabled = false; input.value = ''; });
 }
 
+// Meet Manager's database (routes/mm_database.py): one line, hidden while off.
+function fill(text, values) {
+    return String(text).replace(/\{(\w+)\}/g, function(m, k) {
+        return values[k] == null ? m : values[k];
+    });
+}
+function showDatabase(db) {
+    var line = document.getElementById('database');
+    var said = T['db_' + db.state];
+    line.className = db.state === 'connected' || db.state === 'off' ? 'muted' : 'err-line';
+    if (db.state === 'connected' && db.changed) said = T.db_changed;
+    line.textContent = said ? T.database + ': ' + fill(said, db) : '';
+}
+var databaseSeen = {{ (database.changed or '') | tojson }};
+showDatabase({{ database | tojson }});
+
 // A drop box file arrives with nobody at this page: look every few seconds, and
 // show what a new one changed as an upload would.
 var dropboxSeen = {{ ((dropbox.at ~ dropbox.file) if dropbox else '') | tojson }};
@@ -225,6 +246,13 @@ function checkStatus() {
         document.getElementById('official').textContent = d.official;
         document.getElementById('total').textContent = d.total;
         document.getElementById('updated').textContent = d.updated_at || T.never;
+        var db = d.database || {};
+        showDatabase(db);
+        if (db.changed && db.changed !== databaseSeen) {
+            databaseSeen = db.changed;
+            say(T.database_done, 'ok');
+            if (db.summary) showSummary(db.summary);
+        }
         var box = d.dropbox || {};
         var key = box.at ? box.at + box.file : '';
         if (key === dropboxSeen) return;

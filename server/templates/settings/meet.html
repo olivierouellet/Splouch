@@ -105,6 +105,45 @@
                 </div>
                 <div id="dropbox-last" class="small text-body-secondary mt-2"></div>
             </div></div>
+            {# Meet Manager's database server (routes/mm_database.py): the Pi reads
+               official results from it live. Its state comes from /mm_database;
+               the password never comes back to the page. #}
+            <div class="card mt-3" id="mm-db-card"><div class="card-body">
+                <div class="form-label mb-1">{{ t.mm_db_title }}</div>
+                <div class="form-text mt-0 mb-2">{{ t.mm_db_hint }}</div>
+                <div id="mm-db-state" class="small mb-2" role="status">{{ t.js_checking }}</div>
+                <div class="row g-2">
+                    <div class="col-8">
+                        <label for="mm-db-host" class="form-label small mb-0">{{ t.mm_db_host }}</label>
+                        <input id="mm-db-host" type="text" class="form-control form-control-sm" maxlength="253" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="col-4">
+                        <label for="mm-db-port" class="form-label small mb-0">{{ t.mm_db_port }}</label>
+                        <input id="mm-db-port" type="number" class="form-control form-control-sm" min="1" max="65535" value="5432">
+                    </div>
+                    <div class="col-12">
+                        <label for="mm-db-name" class="form-label small mb-0">{{ t.mm_db_name }}</label>
+                        <input id="mm-db-name" type="text" class="form-control form-control-sm" maxlength="63" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="col-6">
+                        <label for="mm-db-user" class="form-label small mb-0">{{ t.mm_db_user }}</label>
+                        <input id="mm-db-user" type="text" class="form-control form-control-sm" maxlength="63" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="col-6">
+                        <label for="mm-db-password" class="form-label small mb-0">{{ t.mm_db_password }}</label>
+                        <input id="mm-db-password" type="password" class="form-control form-control-sm" maxlength="128" autocomplete="new-password" data-kept="{{ t.mm_db_password_kept }}">
+                    </div>
+                </div>
+                <div class="form-check mt-2">
+                    <input class="form-check-input" type="checkbox" id="mm-db-enabled">
+                    <label class="form-check-label" for="mm-db-enabled">{{ t.mm_db_enabled }}</label>
+                </div>
+                <div class="d-flex flex-wrap gap-1 mt-2">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="mmDbSave()">{{ t.mm_db_save }}</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="mmDbTest()">{{ t.mm_db_test }}</button>
+                </div>
+                <div id="mm-db-msg" class="small mt-1" role="alert"></div>
+            </div></div>
             <div class="card mt-3"><div class="card-body">
                 <form id="pool_setup_form" action="/settings" method="POST">
                     <input type="hidden" name="pool_setup_submit" value="1">

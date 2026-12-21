@@ -83,6 +83,12 @@
   "cloud_province": "",
   "cloud_keep_listed": "",
   "meet_location": "",
+  "mm_db_enabled": false,
+  "mm_db_host": "",
+  "mm_db_port": 5432,
+  "mm_db_name": "",
+  "mm_db_user": "splouch",
+  "mm_db_password": "",
   "app_window_title": "",
   "cloud_meet_title": ""
 }

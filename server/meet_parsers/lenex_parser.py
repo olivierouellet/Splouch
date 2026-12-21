@@ -301,7 +301,8 @@ def load_lenex(path):
                        and its own `start_list`,
                        `heat_times`, `heat_ages` (`age_band` of a heat's own age
                        group), `heat_finals` (a final's heat's HEAT `final`, one
-                       of `FINAL_LETTERS`) and `results`, keyed by heat as above.
+                       of `FINAL_LETTERS`) and `results`, keyed by heat as above,
+                       and `heat_ids`, {HEAT `heatid`: heat number}.
         warnings     — what was left out, or read another way, in file order:
                        each a dict with `key` and the values that place it.
                        `event_no_number` (`eventid`), `heat_no_number` (`event`,
@@ -1059,6 +1060,9 @@ def load_lenex(path):
             "heat_ages": ages[r],
             "heat_finals": finals[r] if round_key[r] == "final" else {},
             "results": round_results.get(r, {}),
+            # {heatid: heat_number}: Meet Manager's own heat ids, which its
+            # database uses too (routes/mm_database.py).
+            "heat_ids": {hid: h for hid, (rr, h) in heatid_map.items() if rr == r},
         }
         for r, ev_num in enumerate(round_number)
     ]
