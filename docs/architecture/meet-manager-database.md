@@ -1,9 +1,9 @@
 # Meet Manager results from its database server
 
-> **Not built.** One real meet database has been studied (see
-> [Capture findings](#capture-findings-2026-12)): items 1 to 4 of the
+> **Not built.** One real meet database has been studied, with every result and heat
+> status MM offers (see [Capture findings](#capture-findings-2026-12)): items 1 to 4 of the
 > [Decision gate](#decision-gate-is-the-schema-readable-and-stable) pass. It still waits on
-> the heat statuses of a meet in progress and on a second MM version. If it passes, this
+> a second MM version. If it passes, this
 > becomes the live path for official results, with the Samba drop box
 > ([meet-manager-dropbox.md](meet-manager-dropbox.md)) as the fallback, and the FTP
 > receiver ([meet-manager-ftp.md](meet-manager-ftp.md)) is no longer needed.
@@ -87,9 +87,9 @@ individual results, 14 relays), swum to the end. MM 11.85476, `BSDB_DDL_VERSION_
 `20260901` and `DB_DDL_VERSION_BASE` `20260801` in `bsglobal`. The site ran
 PostgreSQL **18** (EDB's Windows installer), not Splash's 15.5. MM's Lenex results export
 of the same database was compared lane by lane: all 438 results agree, with the same
-time and status. A second copy of the same meet, edited by hand in MM to set every result
-status it offers and to send heats back to unofficial, was compared the same way with its
-own export. Neither database is in the repository: they hold real swimmers and the meet's
+time and status. Two more copies of the same meet, edited by hand in MM to set every result
+status and every heat status it offers, were compared the same way with their own
+exports. None of the databases is in the repository: they hold real swimmers and the meet's
 settings (see *Security* below).
 
 ### 1. Lenex concepts → tables
@@ -164,21 +164,31 @@ empty: nobody marked the referee's approval for the last event. So:
   approval, which starts the protest window. Splouch could show it (for example "approved
   at 10:35", or final 30 minutes later), but nothing in `S-22` needs it.
 
-The edited copy sends three heats (two of event 20, one of event 21) back to unofficial:
+The edited copies send three heats (two of event 20, one of event 21) back to
+unofficial, then add three empty heats to event 22 and give each one of the statuses MM
+offers for a heat that has not been swum:
 
-| `racestatus` | Lenex HEAT | Lenex EVENT |
-| --- | --- | --- |
-| 4 | `UNOFFICIAL` | `SEEDED`, as soon as one of its heats is 4 |
-| 5 | `OFFICIAL` | `OFFICIAL`, once every heat is 5 |
+| `racestatus` | MM's menu (en / fr / es) | Lenex HEAT | Lenex EVENT |
+| --- | --- | --- | --- |
+| `NULL` | (none) | no `status` | — |
+| `NULL` | created / créée / creados: MM does not keep it | no `status` | — |
+| 3 | running / en cours / running | `RUNNING` | — |
+| 4 | unofficial / inofficielle / provisional | `UNOFFICIAL` | `SEEDED`, as soon as one of its heats is 4 |
+| 5 | official / officielle / árbitro | `OFFICIAL` | `OFFICIAL`, once every heat that has swimmers is 5 |
 
 - MM 11 writes the spec's `UNOFFICIAL`, not the `INOFFICIAL` that the comment in
   `lenex_parser.py` attributes to Splash. Both are already in `SWUM_HEAT_STATUSES` and
   out of `KEPT_HEAT_STATUSES`, so the parser drops these heats' results, as intended.
 - **`officialat` stays set** when a heat goes back to unofficial (events 20 and 21 keep
   theirs). It is never enough on its own: a result is official only while its heat is 5.
-- Values 0 to 3 (a heat not swum yet, or swum with no results entered) did not occur. The
-  reader keeps 5 and nothing else, so it does not need them, but a meet in progress would
-  name them.
+- Event 22 stays `OFFICIAL` with its empty heats, one of them `RUNNING`: the EVENT
+  status only counts heats with swimmers in them.
+- 0, 1 and 2 never occurred, and the menu has no other choice: they are either unused or
+  something MM sets on its own. The reader keeps 5 and nothing else, so it does not need
+  them.
+- The export of this copy was taken a minute before the database was copied, and holds
+  three empty heats (in events 21 and 22) that were deleted in between: a reminder that an
+  export and the database can disagree for as long as someone is editing.
 
 ### 4. Meet identity and change marker
 
@@ -197,7 +207,7 @@ The edited copy sends three heats (two of event 20, one of event 21) back to uno
 
 - The `.mdb` variant (gate item 5).
 - A second MM version.
-- `racestatus` 0 to 3, from a meet in progress.
+- What sets `racestatus` 0 to 2, if anything does.
 
 ### Security
 
@@ -289,7 +299,7 @@ cloud; skipped without one):
 
 ## Open points
 
-- A capture of a meet in progress (`racestatus` 0 to 3), and a second MM version.
+- A second MM version.
 - Whether Splouch shows the referee's approval (`officialat`) and the end of the protest
   window, beyond what Lenex `OFFICIAL` gives.
 - Whether the database server needs a particular MM licence or edition.
