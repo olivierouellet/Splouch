@@ -1,12 +1,13 @@
-"""Official results read live from Splash Meet Manager's database server
+"""The meet read live from Splash Meet Manager's database server
 (server/routes/mm_database.py, docs/architecture/meet-manager-database.md).
 
 Two halves:
 
-* Without a database: what the reader makes of the rows MM's tables give (times,
-  statuses, official heats), how those results sit on top of the meet file's, and
-  how the reader behaves — off, during a test session, against another meet, a
-  layout it does not know, a connection that drops, a restart.
+* Without a database: what the reader makes of the rows MM's tables give (lanes,
+  swimmers, seeds, times, statuses), how the meet file is read with them — a
+  reseed, a scratch, a final seeded after its prelims, official results — and how
+  the reader behaves: off, during a test session, against another meet, a layout
+  it does not know, a connection that drops, a restart.
 * Against a real PostgreSQL (`TEST_DATABASE_URL`, skipped without one): the
   queries on a small database in MM's own layout, and the read-only role script
   `docs/admin.md` gives the operator.
@@ -16,6 +17,7 @@ is in the repository, since one holds real swimmers and MM's settings.
 """
 
 import asyncio
+import copy
 import os
 import re
 import uuid
@@ -32,8 +34,9 @@ from test_meet_manager_results import _lxf
 
 REPO = Path(__file__).resolve().parent.parent
 
-# The meet file: heat ids as Meet Manager writes them, its database's own. Heat 1
-# is official in the file; heat 2 is not yet; event 2 is a relay.
+# The meet file as exported the day before: heat and event ids as Meet Manager
+# writes them, its database's own. Heat 1 of event 1 is official already; heat 2
+# is not; event 2 is a relay; event 3 has prelims and a final not seeded yet.
 MEET = """<?xml version="1.0" encoding="UTF-8"?>
 <LENEX version="3.0">
   <MEETS><MEET name="Database Meet" course="SCM">
@@ -41,24 +44,32 @@ MEET = """<?xml version="1.0" encoding="UTF-8"?>
       <EVENTS>
         <EVENT eventid="1001" number="1" name="50 Free">
           <HEATS>
-            <HEAT heatid="6001" number="1" status="OFFICIAL"/>
-            <HEAT heatid="6002" number="2" status="UNOFFICIAL"/>
+            <HEAT heatid="6001" number="1" daytime="08:30" status="OFFICIAL"/>
+            <HEAT heatid="6002" number="2" daytime="08:33" status="UNOFFICIAL"/>
           </HEATS>
         </EVENT>
         <EVENT eventid="1002" number="2" name="4x50 Free Relay">
-          <HEATS><HEAT heatid="6003" number="1"/></HEATS>
+          <SWIMSTYLE distance="50" relaycount="4" stroke="FREE"/>
+          <HEATS><HEAT heatid="6003" number="1" daytime="08:40"/></HEATS>
         </EVENT>
+        <EVENT eventid="1003" number="3" round="PRE" name="100 Back">
+          <HEATS><HEAT heatid="6004" number="1" daytime="09:00"/></HEATS>
+        </EVENT>
+        <EVENT eventid="1004" number="3" round="FIN" name="100 Back"/>
       </EVENTS>
     </SESSION></SESSIONS>
     <CLUBS>
-      <CLUB name="Aqua Club" shortname="AQUA">
+      <CLUB name="Aqua Club" code="AQUA">
         <ATHLETES>
           <ATHLETE athleteid="1" lastname="Smith" firstname="Jane">
             <ENTRIES><ENTRY eventid="1001" heatid="6001" lane="3" entrytime="00:00:31.00"/></ENTRIES>
             <RESULTS><RESULT eventid="1001" heatid="6001" lane="3" swimtime="00:00:30.12"/></RESULTS>
           </ATHLETE>
           <ATHLETE athleteid="2" lastname="Doe" firstname="Mary">
-            <ENTRIES><ENTRY eventid="1001" heatid="6002" lane="4" entrytime="00:00:29.50"/></ENTRIES>
+            <ENTRIES>
+              <ENTRY eventid="1001" heatid="6002" lane="4" entrytime="00:00:29.50"/>
+              <ENTRY eventid="1003" heatid="6004" lane="4" entrytime="00:01:10.00"/>
+            </ENTRIES>
           </ATHLETE>
         </ATHLETES>
         <RELAYS>
@@ -74,6 +85,62 @@ MEET = """<?xml version="1.0" encoding="UTF-8"?>
 INFO = {"name": "Database Meet", "sessions": [{"date": "2026-12-19"}]}
 
 
+def _swimmer(name, club="AQUA", seed="", course="SCM", swimmers=()):
+    return {
+        "name": name,
+        "club": club,
+        "seed_time": seed,
+        "entrycourse": course,
+        "swimmers": list(swimmers),
+    }
+
+
+def _heat_db(hid, status="", daytime="", lanes=None, results=None):
+    return {
+        "heatid": hid,
+        "status": status,
+        "daytime": daytime,
+        "lanes": lanes or {},
+        "results": results or {},
+    }
+
+
+def _database():
+    """What MM's database holds at first: the file's meet, nothing changed."""
+    return {
+        "events": {
+            "1001": {
+                1: _heat_db(
+                    "6001",
+                    "OFFICIAL",
+                    "08:30",
+                    {3: _swimmer("Jane Smith", seed="00:00:31.00")},
+                    {3: {"time": "00:00:30.12", "status": ""}},
+                ),
+                2: _heat_db(
+                    "6002",
+                    "UNOFFICIAL",
+                    "08:33",
+                    {4: _swimmer("Mary Doe", seed="00:00:29.50")},
+                ),
+            },
+            "1002": {
+                1: _heat_db(
+                    "6003",
+                    "",
+                    "08:40",
+                    {2: _swimmer("Aqua Club 1", seed="00:02:00.00")},
+                ),
+            },
+            "1003": {
+                1: _heat_db(
+                    "6004", "", "09:00", {4: _swimmer("Mary Doe", seed="00:01:10.00")}
+                ),
+            },
+        }
+    }
+
+
 def _heat(ev, ht):
     return next(h for h in build_heats() if (h["event"], h["heat"]) == (ev, ht))
 
@@ -82,26 +149,36 @@ def _lane(ev, ht, lane):
     return next(ln for ln in _heat(ev, ht)["lanes"] if ln["lane"] == lane)
 
 
+def _names(ev, ht):
+    return {ln["lane"]: ln["name"] for ln in _heat(ev, ht)["lanes"]}
+
+
 @pytest.fixture
 def meet(monkeypatch, tmp_path):
-    """The meet above, loaded, with the database's results kept in *tmp_path*."""
+    """The meet above, loaded from its file, with what is read from the database
+    kept in *tmp_path*."""
     monkeypatch.setattr(state, "CONSOLE_TIMES_DIR", str(tmp_path))
     monkeypatch.setattr(paths, "MM_DATABASE_DIR", str(tmp_path / "mm_database"))
     monkeypatch.setattr(state, "_test_session", None)
     monkeypatch.setattr(state, "_test_meet_active", False)
-    monkeypatch.setattr(state, "mm_db_heats", {})
+    monkeypatch.setattr(state, "mm_db", {})
     monkeypatch.setattr(state, "mm_db_uid", "")
     monkeypatch.setattr(state, "_active_meet_file", "m.lxf")
     monkeypatch.setattr(mmdb, "send_event_info", lambda: None)
     monkeypatch.setattr(mmdb, "announce_schedule", lambda: None)
-    data = load_lenex(_lxf(MEET))
-    state.set_lenex(data)
+    path = tmp_path / "m.lxf"
+    path.write_bytes(_lxf(MEET).getvalue())
+    state.set_lenex(load_lenex(str(path)), str(path))
     monkeypatch.setattr(state, "_active_meet_uid", state.meet_uid())
-    yield data
+    yield str(path)
     state.clear_meet()
 
 
-# ── Rows to results ───────────────────────────────────────────────────────────
+def _apply(db):
+    return state.set_mm_db(state.meet_uid(), db)
+
+
+# ── Rows to the snapshot ──────────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(
@@ -113,6 +190,7 @@ def meet(monkeypatch, tmp_path):
         (3723459, "01:02:03.45"),  # thousandths are dropped, not rounded
         (0, ""),
         (None, ""),
+        (2147483647, ""),  # MM's "no entry time"
     ],
 )
 def test_times_travel_as_the_meet_file_writes_them(ms, wire):
@@ -125,29 +203,90 @@ def test_the_meet_name_is_read_from_its_values_alone():
     assert mmdb.meet_name("CITY=S;Gaspé") == ""
 
 
-def test_only_official_heats_bring_results():
-    """And those with no status, as the Lenex parser reads MM's export of them."""
-    heats = mmdb.results_from_rows(
-        [(6001, 5), (6002, 4), (6003, None), (6004, 3), (6005, None)],
-        [
-            (6001, 3, 30120, 0),
-            (6001, 4, 30800, 2),
-            (6001, 5, 0, 3),
-            (6002, 4, 29900, 0),
-            (6005, 2, 31000, 0),
-        ],
+def _rows(entries=(), relays=(), legs=()):
+    heats = [
+        (6001, 1001, 1, 5, "08:30"),
+        (6002, 1001, 2, 4, "08:33"),
+        (6005, 1001, 3, None, None),
+        (6006, 1001, 4, 3, None),
+        (6099, None, 1, 5, None),  # a heat of no event: left out
+    ]
+    return mmdb.snapshot_from_rows(heats, list(entries), list(relays), list(legs))
+
+
+def _entry(hid, lane, ms=30120, status=0, seed=31000, course=2, **who):
+    person = (
+        who.get("first", "Jane"),
+        who.get("last", "Smith"),
+        who.get("prefix", ""),
+        who.get("code", "AQUA"),
+        who.get("short", ""),
+        who.get("club", "Aqua Club"),
     )
-    assert heats == {
-        "6001": {
-            3: {"time": "00:00:30.12", "status": ""},
-            4: {"time": "00:00:30.80", "status": "DSQ"},
-            5: {"time": "", "status": "DNS"},
-        },
-        "6002": None,  # unofficial
-        "6003": {},  # no status, no results yet
-        "6004": None,  # running
-        "6005": {2: {"time": "00:00:31.00", "status": ""}},  # timed by hand
+    return (hid, lane, seed, course, ms, status, *person)
+
+
+def test_heats_take_the_status_and_time_mm_exports():
+    heats = _rows()["events"]["1001"]
+    assert {h: (x["heatid"], x["status"], x["daytime"]) for h, x in heats.items()} == {
+        1: ("6001", "OFFICIAL", "08:30"),
+        2: ("6002", "UNOFFICIAL", "08:33"),
+        3: ("6005", "", ""),
+        4: ("6006", "RUNNING", ""),
     }
+    assert set(_rows()["events"]) == {"1001"}
+
+
+def test_a_lane_is_who_swims_it():
+    heats = _rows(
+        [
+            _entry(6001, 3),
+            _entry(
+                6001,
+                4,
+                first="Lou",
+                last="Hoogenband",
+                prefix="van den",
+                code="",
+                short="Aqua",
+                club="Aqua Club",
+            ),
+            _entry(6001, 5, seed=2147483647, course=0, code="", short="", club="Aqua"),
+        ]
+    )["events"]["1001"][1]["lanes"]
+    assert heats == {
+        3: _swimmer("Jane Smith", seed="00:00:31.00"),
+        4: _swimmer("Lou van den Hoogenband", club="Aqua", seed="00:00:31.00"),
+        5: _swimmer("Jane Smith", club="Aqua", course=""),
+    }
+
+
+@pytest.mark.parametrize(
+    ("code", "status"), [(6, "WDR"), (12, "SICK"), (99, "RJC"), (3, "DNS")]
+)
+def test_a_swimmer_who_will_not_swim_leaves_the_lane_empty(code, status):
+    heat = _rows([_entry(6001, 3, ms=0, status=code)])["events"]["1001"][1]
+    assert heat["lanes"] == {}
+    assert heat["results"] == {3: {"time": "", "status": status}}
+
+
+def test_a_relay_is_its_team_and_its_swimmers():
+    relays = [
+        (1, 6001, 2, 120000, 2, 118700, 0, "", 1, "AQUA", "", "Aqua Club"),
+        (2, 6001, 3, 121000, 2, 0, 0, "Aqua B", 0, "AQUA", "", "Aqua Club"),
+    ]
+    legs = [
+        (1, 2, "Mary", "Doe", ""),
+        (1, 1, "Jane", "Smith", ""),
+        (1, 0, "Reserve", "Swimmer", ""),  # not a leg
+    ]
+    lanes = _rows(relays=relays, legs=legs)["events"]["1001"][1]["lanes"]
+    assert lanes[2]["name"] == "Aqua Club 1"
+    assert lanes[2]["swimmers"] == [
+        {"pos": 1, "name": "Jane Smith", "first": "Jane"},
+        {"pos": 2, "name": "Mary Doe", "first": "Mary"},
+    ]
+    assert lanes[3]["name"] == "Aqua B"
 
 
 @pytest.mark.parametrize(
@@ -169,84 +308,168 @@ def test_only_official_heats_bring_results():
     ],
 )
 def test_every_result_status_reads_as_the_meet_file_would(code, status):
-    heats = mmdb.results_from_rows([(1, 5)], [(1, 3, 30120, code)])
-    assert heats["1"][3]["status"] == status
+    heat = _rows([_entry(6001, 3, status=code)])["events"]["1001"][1]
+    assert heat["results"][3]["status"] == status
 
 
-# ── On top of the meet file ───────────────────────────────────────────────────
+# ── The meet file read with it ────────────────────────────────────────────────
+
+
+def test_nothing_changes_while_mm_has_what_the_file_has(meet):
+    before = build_heats()
+    assert _apply(_database())
+    assert build_heats() == before
+
+
+def test_a_reseed_moves_the_swimmers(meet):
+    db = _database()
+    heat = db["events"]["1001"][2]
+    heat["lanes"] = {
+        1: heat["lanes"][4],
+        4: _swimmer("Léa Lavoie", seed="00:00:30.00"),
+    }
+    _apply(db)
+    assert _names(1, 2) == {1: "Mary Doe", 4: "Léa Lavoie"}
+    assert _lane(1, 2, 4)["seed_time"] == "00:00:30.00"
+
+
+def test_a_scratch_empties_the_lane(meet):
+    db = _database()
+    db["events"]["1001"][2]["lanes"] = {}
+    _apply(db)
+    assert _names(1, 2) == {}
+
+
+def test_a_heat_added_in_mm_appears_with_its_time(meet):
+    db = _database()
+    db["events"]["1001"][3] = _heat_db(
+        "6005", "", "08:36", {5: _swimmer("Léa Lavoie", seed="00:00:33.00")}
+    )
+    _apply(db)
+    assert _names(1, 3) == {5: "Léa Lavoie"}
+    assert _heat(1, 3)["time"] == "08:36"
+
+
+def test_a_heat_time_moved_in_mm_follows(meet):
+    db = _database()
+    db["events"]["1001"][2]["daytime"] = "08:35"
+    _apply(db)
+    assert _heat(1, 2)["time"] == "08:35"
+
+
+def test_a_final_seeded_in_mm_takes_over_from_its_prelims(meet):
+    assert state.meet.live_rounds == {3: "prelims"}
+    db = _database()
+    db["events"]["1004"] = {
+        1: _heat_db("6010", "", "11:00", {4: _swimmer("Mary Doe", seed="00:01:09.00")})
+    }
+    _apply(db)
+    assert state.meet.live_rounds == {3: "final"}
+    assert _names(3, 1) == {4: "Mary Doe"}
+    assert _lane(3, 1, 4)["seed_time"] == "00:01:09.00"
+
+
+def test_the_relay_shows_its_legs_and_no_more(meet):
+    db = _database()
+    legs = [{"pos": p, "name": f"Swimmer {p}", "first": f"S{p}"} for p in range(1, 6)]
+    db["events"]["1002"][1]["lanes"][2]["swimmers"] = legs
+    _apply(db)
+    assert [s["pos"] for s in _lane(2, 1, 2)["swimmers"]] == [1, 2, 3, 4]
 
 
 def test_the_database_results_reach_the_schedule(meet):
-    assert state.set_mm_db_results(
-        state.meet_uid(),
-        {
-            "6001": {3: {"time": "00:00:30.10", "status": ""}},
-            "6002": {4: {"time": "00:00:29.90", "status": "DSQ"}},
-            "6003": {2: {"time": "00:01:58.70", "status": ""}},
-        },
-    )
+    db = _database()
+    db["events"]["1001"][1]["results"] = {3: {"time": "00:00:30.10", "status": ""}}
+    heat2 = db["events"]["1001"][2]
+    heat2["status"] = "OFFICIAL"
+    heat2["results"] = {4: {"time": "00:00:29.90", "status": "DSQ"}}
+    db["events"]["1002"][1]["results"] = {2: {"time": "00:01:58.70", "status": ""}}
+    assert _apply(db)
     assert _lane(1, 1, 3)["result_time"] == "00:00:30.10"  # corrected after export
     assert _lane(1, 2, 4)["result_status"] == "DSQ"
     assert _heat(1, 2)["official"] is True
-    assert _lane(2, 1, 2)["result_time"] == "00:01:58.70"  # the relay
+    assert _lane(2, 1, 2)["result_time"] == "00:01:58.70"  # the relay, no status
     assert state.meet.results[1][2][4]["status"] == "DSQ"
 
 
+def test_an_unofficial_heat_shows_no_results(meet):
+    db = _database()
+    db["events"]["1001"][2]["results"] = {4: {"time": "00:00:29.90", "status": ""}}
+    _apply(db)
+    assert _lane(1, 2, 4)["result_time"] == ""
+
+
 def test_a_heat_taken_back_from_official_loses_the_files_results(meet):
-    state.set_mm_db_results(state.meet_uid(), {"6001": None})
+    db = _database()
+    db["events"]["1001"][1]["status"] = "UNOFFICIAL"
+    _apply(db)
     assert _lane(1, 1, 3)["result_time"] == ""
     assert _heat(1, 1)["official"] is False
 
 
-def test_a_heat_the_database_does_not_hold_keeps_the_files(meet):
-    state.set_mm_db_results(state.meet_uid(), {"6002": None})
+def test_an_event_the_database_does_not_hold_keeps_the_files(meet):
+    db = _database()
+    del db["events"]["1001"]
+    _apply(db)
     assert _lane(1, 1, 3)["result_time"] == "00:00:30.12"
+    assert _names(1, 2) == {4: "Mary Doe"}
 
 
 def test_nothing_changes_twice(meet):
-    heats = {"6001": {3: {"time": "00:00:30.10", "status": ""}}}
-    assert state.set_mm_db_results(state.meet_uid(), heats)
-    assert not state.set_mm_db_results(state.meet_uid(), dict(heats))
+    assert _apply(_database())
+    assert not _apply(copy.deepcopy(_database()))
 
 
-def test_a_reexported_meet_file_keeps_the_database_results(meet):
-    state.set_mm_db_results(
-        state.meet_uid(), {"6002": {4: {"time": "00:00:29.90", "status": ""}}}
-    )
-    state.set_lenex(load_lenex(_lxf(MEET)))  # an upload on /mm or the drop box
-    assert _lane(1, 2, 4)["result_time"] == "00:00:29.90"
+def test_a_reexported_meet_file_keeps_the_database(meet):
+    db = _database()
+    db["events"]["1001"][2]["lanes"] = {}
+    _apply(db)
+    state.set_lenex(load_lenex(meet), meet)  # an upload on /mm or the drop box
+    assert _names(1, 2) == {}
 
 
-def test_another_meet_never_gets_them(meet):
-    state.set_mm_db_results(
-        state.meet_uid(), {"6002": {4: {"time": "00:00:29.90", "status": ""}}}
-    )
-    other = MEET.replace("Database Meet", "Another Meet")
-    state.set_lenex(load_lenex(_lxf(other)))
-    assert _lane(1, 2, 4)["result_time"] == ""
+def test_another_meet_never_gets_it(meet, tmp_path):
+    db = _database()
+    db["events"]["1001"][2]["lanes"] = {}
+    _apply(db)
+    other = tmp_path / "other.lxf"
+    other.write_bytes(_lxf(MEET.replace("Database Meet", "Another Meet")).getvalue())
+    state.set_lenex(load_lenex(str(other)), str(other))
+    assert _names(1, 2) == {4: "Mary Doe"}
 
 
-def test_the_results_survive_a_restart(meet, tmp_path):
+def test_a_test_sessions_meet_never_gets_it(meet):
+    db = _database()
+    db["events"]["1001"][2]["lanes"] = {}
+    _apply(db)
+    state.set_lenex(load_lenex(meet))  # no path: a test session's start lists
+    assert _names(1, 2) == {4: "Mary Doe"}
+
+
+def test_it_survives_a_restart(meet, tmp_path):
     uid = state.meet_uid()
-    state.set_mm_db_results(uid, {"6002": {4: {"time": "00:00:29.90", "status": ""}}})
+    db = _database()
+    db["events"]["1001"][2]["lanes"] = {}
+    _apply(db)
     assert os.path.exists(tmp_path / "mm_database" / f"{uid}.json")
-    state.mm_db_heats, state.mm_db_uid = {}, ""  # what a reboot forgets
-    state.set_lenex(load_lenex(_lxf(MEET)))  # and what it does
-    assert _lane(1, 2, 4)["result_time"] == "00:00:29.90"
+    state.mm_db, state.mm_db_uid = {}, ""  # what a reboot forgets
+    state.set_lenex(load_lenex(meet), meet)  # and what it does
+    assert _names(1, 2) == {}
+    assert state.mm_db == db
 
 
 def test_a_test_session_writes_nothing(meet, monkeypatch, tmp_path):
     monkeypatch.setattr(state, "_test_session", "replay.serial")
-    state.set_mm_db_results(state.meet_uid(), {"6001": None})
+    _apply(_database())
     assert not os.path.exists(tmp_path / "mm_database")
 
 
-def test_a_deleted_meet_forgets_them(meet, tmp_path):
+def test_a_deleted_meet_forgets_it(meet, tmp_path):
     uid = state.meet_uid()
-    state.set_mm_db_results(uid, {"6001": None})
-    state.discard_mm_db_results()
+    _apply(_database())
+    state.discard_mm_db()
     assert not os.path.exists(tmp_path / "mm_database" / f"{uid}.json")
-    assert state.mm_db_heats == {}
+    assert state.mm_db == {}
 
 
 # ── The reader ────────────────────────────────────────────────────────────────
@@ -266,7 +489,8 @@ class _Server:
 
     def __init__(self, monkeypatch):
         self.meet_info = INFO
-        self.heats = {"6002": {4: {"time": "00:00:29.90", "status": ""}}}
+        self.db = _database()
+        self.official(2, "00:00:29.90")
         self.marker = 100
         self.down = False
         self.layout = None  # a column missing, when set
@@ -275,6 +499,13 @@ class _Server:
         monkeypatch.setattr(mmdb, "check_schema", self._check)
         monkeypatch.setattr(mmdb, "read_marker", self._marker)
         monkeypatch.setattr(mmdb, "read_meet", self._meet)
+
+    def official(self, heat, time):
+        """Event 1's *heat* made official, Mary Doe in lane 4 at *time*."""
+        self.db = copy.deepcopy(self.db)
+        h = self.db["events"]["1001"][heat]
+        h["status"] = "OFFICIAL"
+        h["results"] = {4: {"time": time, "status": ""}}
 
     def connect(self, cfg):
         self.connects += 1
@@ -294,7 +525,7 @@ class _Server:
 
     def _meet(self, conn):
         self.reads += 1
-        return self.meet_info, self.heats
+        return self.meet_info, self.db
 
 
 class _Clock:
@@ -360,11 +591,8 @@ def test_it_waits_for_a_meet(reader, server, monkeypatch):
 def test_another_meets_database_is_refused(reader, server):
     server.meet_info = {"name": "Another Meet", "sessions": [{"date": "2026-12-19"}]}
     assert reader.poll() is None
-    assert reader.status == {
-        **reader.status,
-        "state": "other_meet",
-        "meet": "Another Meet",
-    }
+    assert reader.status["state"] == "other_meet"
+    assert reader.status["meet"] == "Another Meet"
     assert _lane(1, 2, 4)["result_time"] == ""
 
 
@@ -381,7 +609,7 @@ def test_it_reads_again_only_when_mm_changed_something(reader, server, clock):
     reader.poll()
     assert server.reads == 1
     server.marker = 101
-    server.heats = {"6002": {4: {"time": "00:00:29.80", "status": ""}}}
+    server.official(2, "00:00:29.80")
     reader.poll()
     assert server.reads == 2
     assert _lane(1, 2, 4)["result_time"] == "00:00:29.80"
@@ -411,7 +639,7 @@ def test_a_lost_connection_keeps_the_last_results(reader, server, clock):
     assert server.connects == 2
     # Back, with a new result.
     server.down = False
-    server.heats = {"6002": {4: {"time": "00:00:29.70", "status": ""}}}
+    server.official(2, "00:00:29.70")
     clock.now += mmdb.RETRY_SECONDS[-1]
     reader.poll()
     assert reader.status["state"] == "connected"
@@ -526,12 +754,20 @@ CREATE TABLE swimevent (swimeventid integer PRIMARY KEY, eventnumber smallint,
                         round smallint, swimsessionid integer, officialat timestamp);
 CREATE TABLE heat (heatid integer PRIMARY KEY, swimeventid integer,
                    heatnumber smallint, racestatus smallint, daytime timestamp);
+CREATE TABLE club (clubid integer PRIMARY KEY, code varchar(10), shortname varchar(20),
+                   name varchar(60), contactemail varchar(80));
+CREATE TABLE athlete (athleteid integer PRIMARY KEY, clubid integer,
+                      firstname varchar(30), lastname varchar(50),
+                      nameprefix varchar(20), birthdate timestamp);
 CREATE TABLE swimresult (swimresultid integer PRIMARY KEY, athleteid integer,
-                         heatid integer, lane smallint, swimtime integer,
+                         heatid integer, lane smallint, entrytime integer,
+                         entrycourse smallint, swimtime integer,
                          resultstatus smallint, padtime integer);
-CREATE TABLE relay (relayid integer PRIMARY KEY, clubid integer, heatid integer,
-                    lane smallint, swimtime integer, resultstatus smallint,
-                    padtime integer);
+CREATE TABLE relay (relayid integer PRIMARY KEY, clubid integer, name varchar(30),
+                    teamnumber smallint, heatid integer, lane smallint,
+                    entrytime integer, entrycourse smallint, swimtime integer,
+                    resultstatus smallint, padtime integer);
+CREATE TABLE relayposition (relayid integer, athleteid integer, relaynumber smallint);
 INSERT INTO bsglobal VALUES
   ('MEETVALUES', E'LANEMAX=I;6\\nNAME=S;Database Meet\\nCITY=S;Somewhere'),
   ('BSDB_DDL_VERSION_APPLICATION', '20260901'),
@@ -540,11 +776,16 @@ INSERT INTO bsmessage (created, data) VALUES (now(), 'xTBSNotificationMessage;HE
 INSERT INTO swimsession VALUES (1058, 'Session 1', '2026-12-19', '1800-01-01 08:30');
 INSERT INTO swimevent VALUES (1001, 1, 1, 1058, '1000-01-01 09:23:56'),
                              (1002, 2, 1, 1058, NULL);
-INSERT INTO heat VALUES (6001, 1001, 1, 5, NULL), (6002, 1001, 2, 4, NULL),
-                        (6003, 1002, 1, 5, NULL);
-INSERT INTO swimresult VALUES (1, 1, 6001, 3, 30120, 0, 30150),
-                              (2, 2, 6002, 4, 29900, 0, 29910);
-INSERT INTO relay VALUES (1, 1, 6003, 2, 118700, 2, 118650);
+INSERT INTO heat VALUES (6001, 1001, 1, 5, '1000-01-01 08:29:59.999998'),
+                        (6002, 1001, 2, 4, '1000-01-01 08:33:00'),
+                        (6003, 1002, 1, 5, '1000-01-01 08:40:00.000002');
+INSERT INTO club VALUES (1, 'AQUA', '', 'Aqua Club', 'not@for.splouch');
+INSERT INTO athlete VALUES (1, 1, 'Jane', 'Smith', '', '2010-01-01'),
+                           (2, 1, 'Mary', 'Doe', '', '2011-01-01');
+INSERT INTO swimresult VALUES (1, 1, 6001, 3, 31000, 2, 30120, 0, 30150),
+                              (2, 2, 6002, 4, 29500, 2, 29900, 0, 29910);
+INSERT INTO relay VALUES (1, 1, '', 1, 6003, 2, 120000, 2, 118700, 2, 118650);
+INSERT INTO relayposition VALUES (1, 2, 2), (1, 1, 1);
 """
 
 
@@ -580,15 +821,47 @@ def test_the_queries_read_mms_layout(mm_pg):
     conn, _admin, _schema = mm_pg
     assert mmdb.check_schema(conn) == "20260901"
     assert isinstance(mmdb.read_marker(conn), int)
-    meet_info, heats = mmdb.read_meet(conn)
+    meet_info, db = mmdb.read_meet(conn)
     assert meet_info == INFO
     assert state.uid_from_meet_info(meet_info) == state.uid_from_meet_info(
         load_lenex(_lxf(MEET)).meet_info
     )
-    assert heats == {
-        "6001": {3: {"time": "00:00:30.12", "status": ""}},
-        "6002": None,
-        "6003": {2: {"time": "00:01:58.70", "status": "DSQ"}},
+    relay = _swimmer(
+        "Aqua Club 1",
+        seed="00:02:00.00",
+        swimmers=[
+            {"pos": 1, "name": "Jane Smith", "first": "Jane"},
+            {"pos": 2, "name": "Mary Doe", "first": "Mary"},
+        ],
+    )
+    assert db == {
+        "events": {
+            "1001": {
+                1: _heat_db(
+                    "6001",
+                    "OFFICIAL",
+                    "08:30",  # 08:29:59.999998, to the minute as MM exports it
+                    {3: _swimmer("Jane Smith", seed="00:00:31.00")},
+                    {3: {"time": "00:00:30.12", "status": ""}},
+                ),
+                2: _heat_db(
+                    "6002",
+                    "UNOFFICIAL",
+                    "08:33",
+                    {4: _swimmer("Mary Doe", seed="00:00:29.50")},
+                    {4: {"time": "00:00:29.90", "status": ""}},
+                ),
+            },
+            "1002": {
+                1: _heat_db(
+                    "6003",
+                    "OFFICIAL",
+                    "08:40",
+                    {2: relay},
+                    {2: {"time": "00:01:58.70", "status": "DSQ"}},
+                ),
+            },
+        }
     }
 
 
@@ -637,7 +910,7 @@ def test_the_role_script_gives_a_login_that_reads_and_cannot_write(mm_pg):
                 admin.execute(code)
         with admin.transaction():
             admin.execute(sql.SQL("SET LOCAL ROLE {}").format(sql.Identifier(role)))
-            assert admin.execute("SELECT count(*) FROM swimresult").fetchone()[0] == 2
+            assert admin.execute("SELECT count(*) FROM athlete").fetchone()[0] == 2
         with pytest.raises(psycopg.errors.InsufficientPrivilege), admin.transaction():
             admin.execute(sql.SQL("SET LOCAL ROLE {}").format(sql.Identifier(role)))
             admin.execute("UPDATE heat SET racestatus = 5")

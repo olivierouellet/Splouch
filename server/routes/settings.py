@@ -108,7 +108,7 @@ def _load_meet_file(path):
         if is_csv(path):
             state.load_event_info(path)
         else:
-            state.set_lenex(load_structured(path))
+            state.set_lenex(load_structured(path), path)
     except Exception as e:
         state.clear_meet()
         return _unreadable(path, e)
@@ -147,7 +147,7 @@ def _reload_same_meet(path):
         if is_csv(path):
             state.load_event_info(path)
         else:
-            state.set_lenex(load_structured(path))
+            state.set_lenex(load_structured(path), path)
     except Exception as e:
         return _unreadable(path, e)
     send_event_info()

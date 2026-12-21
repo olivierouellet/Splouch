@@ -38,7 +38,7 @@ from i18n import (
     translate_event_name as translate_event_name,
 )
 from meet_parsers.hytek_parser import HytekParser
-from meet_parsers.meet_file import STRUCTURED, load_structured, meet_files
+from meet_parsers.meet_file import STRUCTURED, extension, load_structured, meet_files
 
 # Re-export only — nothing in this module reads these. The redundant `X as X` is
 # what says so: it is the explicit re-export form, so this block keeps being
@@ -262,45 +262,34 @@ class _Meet:
 meet = _Meet()
 
 
-def set_lenex(data):
-    """Publish a LENEX meet atomically (from a parsers.lenex_parser result), with
-    the official results last read from Meet Manager's database on top."""
-    global meet, _lenex_data
-    _lenex_data = data
+def set_lenex(data, path=""):
+    """Publish a LENEX meet atomically (from a parsers.lenex_parser result).
+
+    *path* is the meet's own `.lxf` when it is the loaded meet (not a test
+    session's): with Meet Manager's database read for that meet (`mm_db`), the
+    file is parsed again with the database's heats, lanes and results in it.
+    """
+    global meet, _lenex_path
+    _lenex_path = path if extension(path) == ".lxf" else ""
     uid = uid_from_meet_info(data.meet_info)
     if uid and uid != mm_db_uid:
-        _load_mm_db_results(uid)
+        _load_mm_db(uid)
+    if _lenex_path and mm_db and uid == mm_db_uid:
+        data = _with_database(_lenex_path, mm_db) or data
     meet = _meet_from(data)
     load_console_times()
 
 
+def _with_database(path, snapshot):
+    """The meet file at *path* parsed with *snapshot*, or None if it cannot be."""
+    try:
+        return load_structured(path, database=snapshot)
+    except Exception as e:
+        print(f"[mm_database] could not apply the database: {e!r}", flush=True)
+        return None
+
+
 def _meet_from(data):
-    """`data` as the `_Meet` the Schedule reads: each heat Meet Manager's database
-    knows (`mm_db_heats`) takes its results from there, the rest from the file."""
-    rounds, results = data.rounds, data.results
-    db = (
-        mm_db_heats
-        if mm_db_uid and uid_from_meet_info(data.meet_info) == mm_db_uid
-        else {}
-    )
-    if db:
-        rounds, results = [], dict(data.results)
-        for r in data.rounds:
-            ids = {h: hid for hid, h in r.get("heat_ids", {}).items() if hid in db}
-            if ids:
-                heats = dict(r["results"])
-                for h, hid in ids.items():
-                    if db[hid]:
-                        heats[h] = db[hid]
-                    else:
-                        heats.pop(h, None)
-                r = {**r, "results": heats}
-                if r["live"]:
-                    if heats:
-                        results[r["event"]] = heats
-                    else:
-                        results.pop(r["event"], None)
-            rounds.append(r)
     return _Meet(
         event_names=data.event_names,
         start_list=data.start_list,
@@ -308,17 +297,17 @@ def _meet_from(data):
         meet_info=data.meet_info,
         event_distances=data.event_distances,
         event_rounds=data.event_rounds,
-        results=results,
+        results=data.results,
         live_rounds=data.live_rounds,
-        rounds=rounds,
+        rounds=data.rounds,
         warnings=data.warnings,
     )
 
 
 def load_event_info(path):
     """Load a Hytek CSV into a fresh parser and publish it atomically."""
-    global meet, _lenex_data
-    _lenex_data = None
+    global meet, _lenex_path
+    _lenex_path = ""
     p = HytekParser()
     p.load(path)
     meet = _Meet(event_info=p)
@@ -327,9 +316,9 @@ def load_event_info(path):
 
 def clear_meet():
     """Drop the loaded meet atomically."""
-    global meet, console_times, _lenex_data
+    global meet, console_times, _lenex_path
     meet = _Meet()
-    _lenex_data = None
+    _lenex_path = ""
     console_times = {}
 
 
@@ -411,81 +400,85 @@ def discard_console_times():
     console_times = {}
 
 
-# Official results read from Splash Meet Manager's database (routes/mm_database.py),
-# for the meet `mm_db_uid`: {MM heatid: {lane: {"time", "status"}}, or None for a
-# heat that is not official there}. Every heat the database holds is in it, so a
-# heat it takes back from official loses the results an older meet file gave it.
-# Swapped whole, never mutated in place, like `meet`, and kept on disk per meet
+# What Splash Meet Manager's database holds for the meet `mm_db_uid`
+# (routes/mm_database.py), in the form `lenex_parser.load_lenex` takes as its
+# *database*: {"events": {eventid: {heat_number: heat}}}. Swapped whole, never
+# mutated in place, like `meet`, and kept on disk per meet
 # (`paths.MM_DATABASE_DIR`): rewritten whole, only when something changed.
-mm_db_heats: dict = {}
+mm_db: dict = {}
 mm_db_uid: str = ""
-# The parsed file `meet` was last built from, to build it again when the
-# database's results change; None for a Hy-Tek CSV or no meet.
-_lenex_data = None
+# The loaded meet's own `.lxf`, parsed again when `mm_db` changes; "" for any
+# other meet file, a test session's meet, or no meet.
+_lenex_path = ""
 
 
 def _mm_db_path(uid):
     return os.path.join(paths.MM_DATABASE_DIR, uid + ".json")
 
 
-def _load_mm_db_results(uid):
-    global mm_db_heats, mm_db_uid
-    heats = {}
+def _mm_db_from_json(saved):
+    """A snapshot read back from disk: heat numbers and lanes are numbers again."""
+    return {
+        "events": {
+            str(eid): {
+                int(h): {
+                    **heat,
+                    "lanes": {int(k): v for k, v in heat.get("lanes", {}).items()},
+                    "results": {int(k): v for k, v in heat.get("results", {}).items()},
+                }
+                for h, heat in heats.items()
+            }
+            for eid, heats in saved["events"].items()
+        }
+    }
+
+
+def _load_mm_db(uid):
+    global mm_db, mm_db_uid
+    snapshot = {}
     try:
         with open(_mm_db_path(uid), encoding="utf-8") as f:
-            saved = json.load(f)
-        heats = {
-            str(hid): {int(lane): dict(res) for lane, res in lanes.items()}
-            if lanes is not None
-            else None
-            for hid, lanes in saved["heats"].items()
-        }
+            snapshot = _mm_db_from_json(json.load(f))
     except FileNotFoundError:
         pass
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         print(f"[mm_database] {_mm_db_path(uid)} unreadable: {e!r}", flush=True)
-    mm_db_heats, mm_db_uid = heats, uid
+    mm_db, mm_db_uid = snapshot, uid
 
 
-def set_mm_db_results(uid, heats):
-    """The official results Meet Manager's database now holds for the meet *uid*
-    (see `mm_db_heats`). Rebuilds the loaded meet when it is that meet. Returns
-    whether anything changed."""
-    global mm_db_heats, mm_db_uid, meet
-    if uid == mm_db_uid and heats == mm_db_heats:
+def set_mm_db(uid, snapshot):
+    """What Meet Manager's database now holds for the meet *uid* (see `mm_db`).
+    Rebuilds the loaded meet when it is that meet. Returns whether anything
+    changed."""
+    global mm_db, mm_db_uid, meet
+    if uid == mm_db_uid and snapshot == mm_db:
         return False
-    mm_db_heats, mm_db_uid = heats, uid
+    mm_db, mm_db_uid = snapshot, uid
     if _test_session is None and not _test_meet_active:
-        saved = {
-            "heats": {
-                hid: {str(lane): res for lane, res in lanes.items()}
-                if lanes is not None
-                else None
-                for hid, lanes in heats.items()
-            }
-        }
         path = _mm_db_path(uid)
         try:
             os.makedirs(paths.MM_DATABASE_DIR, exist_ok=True)
             with open(path + ".tmp", "w", encoding="utf-8") as f:
-                json.dump(saved, f)
+                json.dump(snapshot, f)
             os.replace(path + ".tmp", path)
         except OSError as e:
             print(f"[mm_database] could not save: {e!r}", flush=True)
-    if _lenex_data is not None:
-        meet = _meet_from(_lenex_data)
+    if _lenex_path and uid == uid_from_meet_info(meet.meet_info):
+        data = _with_database(_lenex_path, snapshot)
+        if data is not None:
+            meet = _meet_from(data)
     return True
 
 
-def discard_mm_db_results():
-    """Forget the loaded meet's database results, on disk too (the meet is cleared)."""
-    global mm_db_heats, mm_db_uid
+def discard_mm_db():
+    """Forget the loaded meet's database snapshot, on disk too (the meet is cleared)."""
+    global mm_db, mm_db_uid
     uid = meet_uid()
     if uid:
         with contextlib.suppress(OSError):
             os.remove(_mm_db_path(uid))
     if uid == mm_db_uid:
-        mm_db_heats, mm_db_uid = {}, ""
+        mm_db, mm_db_uid = {}, ""
 
 
 # Cloud-appearance overrides that travel per meet (not Pi-global). Keyed by
@@ -1204,7 +1197,8 @@ def load_settings():
     structured = meet_files(MEET_FOLDER, tuple(STRUCTURED))
     if structured:
         with contextlib.suppress(Exception):
-            set_lenex(load_structured(max(structured, key=os.path.getmtime)))
+            newest = max(structured, key=os.path.getmtime)
+            set_lenex(load_structured(newest), newest)
     _apply_console_type()
 
 

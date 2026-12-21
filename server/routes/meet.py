@@ -229,7 +229,7 @@ def route_meet_delete(request: Request):
             os.remove(filepath)
             if state._active_meet_file == filename:
                 state.discard_console_times()
-                state.discard_mm_db_results()
+                state.discard_mm_db()
                 state.clear_meet()
                 state._active_meet_file = ""
                 state._active_meet_uid = ""

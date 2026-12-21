@@ -1,4 +1,4 @@
-# Meet Manager results from its database server
+# Meet Manager's database server: lanes and results, live
 
 > **Built** (`server/routes/mm_database.py`), from one MM version: items 1 to 4 of the
 > [Decision gate](#decision-gate-is-the-schema-readable-and-stable) pass on one real meet
@@ -9,6 +9,12 @@
 > ([meet-manager-dropbox.md](meet-manager-dropbox.md)) and `/mm` alongside, and the FTP
 > receiver ([meet-manager-ftp.md](meet-manager-ftp.md)) is no longer needed. Not yet run
 > on a Pi.
+>
+> It reads each heat's lanes (a reseed, a scratch, a final seeded after its prelims),
+> times and statuses as well as its results. Events, rounds, names, sessions and age
+> groups still come from the meet file: reading those too is
+> [the whole schedule from the database](#next-the-whole-schedule-from-the-database),
+> not built.
 
 ## Context
 
@@ -231,13 +237,14 @@ As built. Where the build parted from the plan, the bullet says so.
   `pg_hba.conf` line and a Windows Firewall rule for 5432, scoped to the LAN.
 - **A read-only role, never `postgres`.** `docs/admin.md` gives the operator two short
   SQL scripts for pgAdmin: once per server, a `splouch` login; once per meet database,
-  `GRANT CONNECT` on it, `USAGE` on `public` and `SELECT` on the six tables the reader
+  `GRANT CONNECT` on it, `USAGE` on `public` and `SELECT` on the nine tables the reader
   uses. The Pi then can't change or delete anything in the official results, even
   through a bug of ours. *Changed:* no `ALTER DEFAULT PRIVILEGES`. Default privileges are
   per database, so they would have to go into `template1`, and they would grant every
-  table MM makes, not six; a meet database is set up by hand in pgAdmin anyway, so three
-  more lines there keep the grant to what is read. `bsglobal` still can't be narrowed to
-  its two rows: the login can read MM's settings, which `docs/admin.md` says.
+  table MM makes, not nine; a meet database is set up by hand in pgAdmin anyway, so three
+  more lines there keep the grant to what is read. A table can't be narrowed to the rows
+  and columns read: the login can read MM's settings in `bsglobal`, and the birth dates,
+  licences and contact details in `athlete` and `club`, which `docs/admin.md` says.
 - **Settings:** off by default. Host, database name, user and password, set in
   Settings → Meet Setup, with a *Test connection* button that reports the MM version
   found and whether the schema is one we know. *Changed:* the drop box's password lives
@@ -250,32 +257,52 @@ As built. Where the build parted from the plan, the bullet says so.
 - **PostgreSQL only** at first. MariaDB/MySQL would need a second driver and a second
   set of queries; add them only if a site asks.
 
-### 2. Reading results
+### 2. Reading the meet
 
 - A daemon thread, like the drop box watcher, polls every 5 s while a meet is loaded and
-  no test session is running. Each poll reads `max(bsmessageid)`; the results are read
+  no test session is running. Each poll reads `max(bsmessageid)`; the meet is read
   again only when it moved, the loaded meet changed, or a minute went by (MM prunes
-  `bsmessage`, and a notification it never wrote must not hide a result for long).
+  `bsmessage`, and a notification it never wrote must not hide a change for long).
 - **Read-only transactions** (`SET TRANSACTION READ ONLY`), short, with a statement
-  timeout, so a slow query never holds anything MM needs.
+  timeout, so a slow query never holds anything MM needs. One `REPEATABLE READ`
+  transaction a read, so the heats, lanes and results agree with each other.
 - **Same meet only.** The database's meet name and session dates go through the same
   `meet_uid` computation as the Lenex start list. A different meet is refused and logged,
   and never replaces the loaded one.
-- **Results only, by MM's heat id.** The Lenex export writes MM's own `heatid` on each
-  HEAT, so the parser keeps them per round (`heat_ids`) and the database's results are
-  matched to the loaded meet's heats by id: no round numbering to translate. The rule
-  on heat status is the parser's: `racestatus` 5 (`OFFICIAL`) keeps its results, 3 and 4
-  don't, and a heat with no status keeps them too, as the parser keeps a HEAT without a
-  `status` (a heat timed by hand can be one). On all three captures, the reader's
-  results equal what the parser reads in MM's own export of the same database, heat by
-  heat. `state` then builds the meet from the file with the database's heats on top,
-  and the schedule is announced as `_reload_same_meet` does. Start lists still come from
-  the Lenex file; reseeds and scratches keep going through `/mm` or the drop box. Which
-  round of a shared number is live is still the file's to say.
-- The database's results persist in `~/SplouchData/mm_database/<meet_uid>.json`,
-  rewritten whole only when one changed, so they survive a restart and a lost connection.
-  Nothing is written during a test session. The running heat, timers and console times
-  are untouched.
+- **What is read:** every heat (`heat`: its event, number, status and time of day), every
+  seeded swim (`swimresult` and `relay`, with `athlete`, `club` and `relayposition`):
+  who is in each lane, their club, seed time and course, a relay's team name and legs,
+  and the swim's time and status. `snapshot_from_rows` shapes it as
+  `{"events": {eventid: {heat_number: heat}}}`.
+  - Names and clubs go through the parser's own `_last_name` and `_club_short`; a relay
+    with no name is "club name + team number", as the export writes it.
+  - A lane whose status says the swimmer will not swim (`WDR`, `SICK`, `RJC`, `DNS`) is
+    left empty, as the parser leaves an ENTRY with that status. Its result is kept.
+  - A heat's time is its `daytime` to the nearest minute: MM keeps `08:47:59.999998`
+    and exports `08:48`.
+- **The meet file parsed with it.** *Changed:* rather than results laid on top of the
+  file's, the file is parsed again with the database (`load_lenex(path, database=…)`).
+  A round read from one EVENT whose `eventid` the database holds (MM's `swimeventid`,
+  which the export writes) takes its heats, their times, statuses, lanes and results
+  from there; any other heat the database holds, by `heatid`, its status and results.
+  Events, names, rounds, sessions, age groups and finals stay the file's. Which round of
+  a number is live is then decided by the parser as for a file, so a final MM seeds
+  after its prelims takes over without an export. The rule on heat status is the
+  parser's, and the EVENT status MM would export is derived: `OFFICIAL` once every heat
+  with swimmers is, else `SEEDED`. A round merged from several EVENTs (Splash's extra
+  heats) is left to the file but for its results by `heatid`; an event MM adds after
+  the export waits for a file.
+- **Checked against MM's own export** of each of the three captures, by
+  `load_lenex(file)` against `load_lenex(file, database=…)`: every round's results, every
+  heat time and the live rounds agree, and every one of the 438 swims in the export
+  (individual and relay) has the same swimmer or team, club, seed and number of legs in
+  its lane. The captures' exports are results exports, which carry no ENTRY: what an
+  *entries* export writes for a swimmer withdrawn before the heat is still to compare.
+- **Kept** in `~/SplouchData/mm_database/<meet_uid>.json` (`state.set_mm_db`),
+  rewritten whole only when something changed, so it survives a restart and a lost
+  connection, and applied again when a meet file is loaded or re-uploaded. Nothing is
+  written during a test session, and a test session's meet never gets it. The running
+  heat, timers and console times are untouched.
 
 ### 3. Failing safely
 
@@ -286,11 +313,11 @@ As built. Where the build parted from the plan, the bullet says so.
 - **A lost connection** (PC asleep, cable out, MM's server stopped) leaves the last
   results in place, retries with a backoff, and shows "Meet Manager database unreachable
   since …" on `/mm`. Nothing on the board changes.
-- The drop box and `/mm` keep working alongside. A Lenex file that arrives replaces the
-  start lists as today. *Changed:* rather than "the newer wins", every heat the database
-  holds follows the database, and the rest follow the file. The database is MM's state
-  as of the last read, and a file can only be as new as that: a heat MM takes back from
-  official loses the results an older export gave it.
+- The drop box and `/mm` keep working alongside. A Lenex file that arrives is parsed with
+  the database as above. *Changed:* rather than "the newer wins", every heat the
+  database holds follows the database, and the rest follow the file. The database is
+  MM's state as of the last read, and a file can only be as new as that: a heat MM takes
+  back from official loses the results an older export gave it.
 
 ### 4. Showing it
 
@@ -308,24 +335,93 @@ As built. Where the build parted from the plan, the bullet says so.
 dump of the capture, which holds real swimmers and MM's settings. Most of it needs no
 database: the reader is given a stand-in for the server.
 
-- the official heats reach the Schedule with `result_time` and `official`; the
-  unofficial heat does not; the DSQ and the relay come through; every `resultstatus`
-  reads as the export would;
-- a heat taken back from official loses the file's results; a heat the database does
-  not hold keeps them; a re-exported file keeps the database's;
-- another meet's database is refused and the loaded meet is unchanged;
-- a layout without a column it reads stops the reader with the "not recognised" state;
-- a dropped connection keeps the last results, waits longer before each retry, and a
-  reconnect picks up new ones;
-- the results survive a restart through the side file, and a test session writes none;
-- the reader doesn't start while the setting is off, nor during a test session;
-- the password is never sent back, a blank one keeps the saved one, and settings it
-  could not use are refused.
+- rows to the snapshot: heat statuses and times, a lane's swimmer, club, seed and
+  course, a name prefix, MM's "no entry time", a relay's team name and legs (a reserve
+  left out), a swimmer who will not swim, every `resultstatus`;
+- the meet file read with it: nothing changes while MM has what the file has; a reseed
+  moves the swimmers; a scratch empties the lane; a heat added in MM appears with its
+  time; a moved heat time follows; a final seeded in MM becomes the live round; a relay
+  shows its legs and no more;
+- results: the official heats reach the Schedule with `result_time` and `official`; an
+  unofficial heat shows none; a heat taken back from official loses the file's; an event
+  the database does not hold keeps the file's; a re-exported file keeps the database's;
+- another meet, and a test session's meet, never get it; it survives a restart; a test
+  session writes nothing; a deleted meet forgets it;
+- the reader: off, a test session, no meet, another meet's database, a layout it does
+  not know, reading only when `bsmessage` moved or a minute went by, a dropped
+  connection with a growing wait;
+- Settings: the password is never sent back, a blank one keeps the saved one, and
+  settings it could not use are refused.
 
 Against a real PostgreSQL (`TEST_DATABASE_URL`, as for the cloud; skipped without one):
 the queries on the fixture, a renamed column, a read-only session that cannot write,
 and the per-meet script from `docs/admin.md`, which gives a role that can `SELECT` the
-six tables, cannot `UPDATE`, and cannot read any other.
+nine tables, cannot `UPDATE`, and cannot read any other.
+
+## Next: the whole schedule from the database
+
+Not built. The workflow it is for: upload the meet file the day before, connect to MM's
+database before the session, and from then on never export again. What is built covers
+the heats the file has events for; this would cover everything else MM can change
+during a meet:
+
+- an event or round added after the export (a swim-off, an extra heat, a final MM adds
+  rather than seeds);
+- event names, rounds and genders; age groups and their heats; A and B finals;
+- sessions: their dates, times and names, and a session added or moved;
+- the meet's own details: name, city, pool, course and lanes.
+
+### How
+
+Rather than a second parser, **write the Lenex XML MM would export, from MM's tables,
+and give it to the existing parser.** Every rule the parser has (merged rounds, the live
+round of a shared number, swim-offs, fastest heats, age-group finals, A and B finals,
+names as is, the warnings) then holds unchanged, and the check is mechanical: for a
+capture and MM's own export taken at the same moment, `load_lenex(export)` and
+`load_lenex(written from the database)` must be equal, field by field. The meet file
+from the day before stays the fallback when the database is unreachable.
+
+### What must be mapped first
+
+Each item: the MM table and columns, what is known, and what a capture must show.
+
+| Lenex | MM | Known | To map |
+| --- | --- | --- | --- |
+| EVENT `number`, `eventid`, `order` | `swimevent.eventnumber`, `swimeventid`, `sortcode` | `eventid` = `swimeventid`; numbers | the order: `sortcode`, `daytime` or both |
+| EVENT `round` | `swimevent.round` (smallint) | 1 is `TIM` | every code: `PRE`, `SEM`, `FIN`, `SOP`, `SOS`, `SOQ`, `FHT`, `EXTRAHEATS`, … The capture has three events with code 11 and no number: what they are, and whether the export writes them |
+| EVENT `preveventid` | `swimevent.preveventid` | -1 for none | how prelims, semis, finals and swim-offs link; `roundname`, `roundone` |
+| EVENT `gender` | `swimevent.gender` | 0 in the capture | 1, 2, 3 against `M`, `F`, `X`; `athlete.gender` too |
+| EVENT `daytime`, `status` | `swimevent.daytime`, derived | heats' status gives the event's | `daytime` on its dummy date, as for heats |
+| SWIMSTYLE `distance`, `relaycount`, `stroke`, `technique`, `name` | `swimstyle` via `swimevent.swimstyleid` | — | every column; strokes and techniques by code; a style with a name of its own (artistic, diving) |
+| AGEGROUP `agemin`, `agemax`, `gender`, `name` | `agegroup` (`swimeventid`, `agemin`, `agemax`, `gender`, `name`, `code`) | the columns exist | -1 for open ends; which groups an event writes; `heat.agegroupid` for a finals heat per age group |
+| HEAT `final` | `heat.finalcode` | — | A to D, Splash's `F`, and when it is written |
+| HEAT `order` | `heat.sortcode`, `agegrouporder` | — | which one the export writes |
+| SESSION `number`, `name`, `date`, `daytime`, `endtime`, `warmupfrom`, `warmupuntil`, `course` | `swimsession` | `startdate`, `name` | the rest, the course code (2 = `SCM` in `MEETVALUES`), a meet over two days |
+| SESSION POOL lanes | `swimsession.lanemin`, `lanemax`, or `MEETVALUES` `LANEMIN`, `LANEMAX` | `MEETVALUES` has both | which one wins |
+| MEET `name`, `city`, `course`, `nation`, `state`, `organizer`, `hostclub`, `deadline`, `timing`; FACILITY | `bsglobal` `MEETVALUES` (`KEY=TYPE;value`) | `NAME`, `CITY`, `STATE`, `NATION`, `COURSE`, `FACILITYNAME`, `FACILITYSTREET`, `ORGANIZER`, `HOSTCLUB`, `DEADLINE`, `TIMING` seen | the codes behind `COURSE` and `TIMING`; `D;` dates |
+| ENTRY `status` for a swimmer who will not swim | `swimresult.resultstatus` | the RESULT side is mapped | what an entries export writes for each, before and after the heat |
+| `entrycourse` | `swimresult.entrycourse`, `relay.entrycourse` | 2 = `SCM` | 1 and 3 (`LCM`, `SCY`?) and 0 |
+| CLUB `code`, `shortname`, `name`; ATHLETE names | `club`, `athlete` | mapped and checked | `nameprefix` and a sport class in a last name, seen in no capture |
+
+Not needed for the Schedule and left out: records, time standards, points, judges,
+officials, fees, biographies, pictures.
+
+### Captures it needs
+
+Each one is a copy of the meet's PostgreSQL data folder **and** MM's entries export and
+results export taken at the same moment, as for the three captures so far:
+
+1. a meet with prelims and finals (`PRE`/`FIN`), before the finals are seeded, after,
+   and once they are swum;
+2. a swim-off, and a meet with semifinals;
+3. A and B finals, and finals per age group;
+4. fastest heats with a timed final, and Splash's extra heats;
+5. a meet over two days, with several sessions, in long course;
+6. an event with a style of its own (not a swimming stroke);
+7. a relay with reserves, and a swimmer withdrawn before the heat (the entries export
+   for item "ENTRY `status`").
+
+Then the second MM version, which every part of this reader waits on.
 
 ## Open points
 

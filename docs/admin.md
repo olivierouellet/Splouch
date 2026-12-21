@@ -59,15 +59,23 @@ Append `?test` to `/live` to overlay mode buttons (Intro, Running, Results, Next
    - If the name does not resolve, use the Pi's address from **Settings → Network**:
      `\\<address>\dropbox`. Turn the share off in the same place after the meet.
 7. *Or*, with Meet Manager on a **PostgreSQL server** (*File → Open Meet from Server*),
-   let the Pi read the results from the meet's database: no export at all. See
+   let the Pi read the meet's lanes and results from its database as the desk works,
+   with no export. See
    [Meet Manager's database](#meet-managers-database).
 
 ### Meet Manager's database
 
 Meet Manager can keep a meet in a PostgreSQL database instead of its `.mdb` file, one
-database per meet. The Pi then reads each heat from it once Meet Manager marks it
-official, within about five seconds. Start lists still come from the meet file: after a
-reseed or a scratch, export and upload it (or use the drop box) as usual.
+database per meet. The Pi then reads it as the desk works, within about five seconds,
+with no export:
+
+- each heat's lanes: who swims, their club and seed, a relay's swimmers. A reseed, a
+  scratch or a final seeded after its prelims reaches every screen on its own;
+- each heat's time and status, and the official results.
+
+Load the meet file in **Settings → Meet Setup** first, the day before for instance: the
+events, their names and rounds, the sessions and age groups still come from it. Only an
+event added in Meet Manager after that export needs the file again.
 
 **On the PC that runs PostgreSQL, once:**
 
@@ -85,19 +93,22 @@ reseed or a scratch, export and upload it (or use the drop box) as usual.
    ```
 
 **For each meet**, once Meet Manager has opened its database: in pgAdmin, open the Query
-Tool on the meet's database and let `splouch` read the six tables Splouch uses, and
+Tool on the meet's database and let `splouch` read the nine tables Splouch uses, and
 nothing else. Put the database's name in place of `<meet database>`.
 
 ```sql
 -- For each meet database, connected to it as postgres.
 GRANT CONNECT ON DATABASE <meet database> TO splouch;
 GRANT USAGE ON SCHEMA public TO splouch;
-GRANT SELECT ON bsglobal, bsmessage, swimsession, heat, swimresult, relay TO splouch;
+GRANT SELECT ON bsglobal, bsmessage, swimsession, heat, swimresult, relay,
+    relayposition, athlete, club TO splouch;
 ```
 
-`bsglobal` is where Meet Manager keeps its settings, the SwimRankings app's meet password
-among them. The Pi reads two rows of it (the meet's name and the layout's version), but
-the login can read it all: keep its password as you would Meet Manager's.
+The login can read more than the Pi takes: `bsglobal` is where Meet Manager keeps its
+settings, the SwimRankings app's meet password among them (the Pi reads the meet's name
+and the layout's version), and `athlete` and `club` hold birth dates, licence numbers and
+contact details (the Pi reads names and club codes). Keep its password as you would Meet
+Manager's.
 
 **On the Pi:** **Settings → Meet Setup → Meet Manager database**. Enter the PC's name or
 address, port `5432`, the meet's database, `splouch` and its password, and click **Test
@@ -517,17 +528,26 @@ navigateur connecté avec la page **Manuel**.
    - Si le nom ne répond pas, utilisez l'adresse du Pi indiquée dans **Réglages → Réseau** :
      `\\<adresse>\dropbox`. Désactivez le partage au même endroit après la compétition.
 7. *Ou*, si Meet Manager tourne sur un **serveur PostgreSQL** (*Fichier → Ouvrir une
-   compétition depuis le serveur*), laissez le Pi lire les résultats dans la base de
-   données de la compétition : plus aucune exportation. Voir
+   compétition depuis le serveur*), laissez le Pi lire les couloirs et les résultats
+   dans la base de données de la compétition au fil du travail de la table, sans
+   exportation. Voir
    [La base de données de Meet Manager](#la-base-de-données-de-meet-manager).
 
 #### La base de données de Meet Manager
 
 Meet Manager peut garder une compétition dans une base de données PostgreSQL plutôt que
-dans son fichier `.mdb`, une base par compétition. Le Pi y lit alors chaque série dès que
-Meet Manager la rend officielle, en cinq secondes environ. Les listes de départ viennent
-toujours du fichier de compétition : après un reclassement ou un forfait, exportez-le et
-téléversez-le (ou passez par le dépôt) comme d'habitude.
+dans son fichier `.mdb`, une base par compétition. Le Pi la lit alors au fil du travail
+de la table, en cinq secondes environ, sans exportation :
+
+- les couloirs de chaque série : qui nage, son club et son temps d'inscription, les
+  nageurs d'un relais. Un reclassement, un forfait ou une finale classée après ses
+  préliminaires arrive seul sur tous les écrans ;
+- l'heure et le statut de chaque série, et les résultats officiels.
+
+Chargez d'abord le fichier de compétition dans **Réglages → Compétition**, la veille par
+exemple : les épreuves, leurs noms et leurs tours, les sessions et les groupes d'âge en
+viennent toujours. Seule une épreuve ajoutée dans Meet Manager après cette exportation
+demande de nouveau le fichier.
 
 **Sur le PC où tourne PostgreSQL, une fois :**
 
@@ -547,7 +567,7 @@ téléversez-le (ou passez par le dépôt) comme d'habitude.
    ```
 
 **Pour chaque compétition**, une fois que Meet Manager a ouvert sa base : dans pgAdmin,
-ouvrez l'outil de requête sur la base de la compétition et laissez `splouch` lire les six
+ouvrez l'outil de requête sur la base de la compétition et laissez `splouch` lire les neuf
 tables dont Splouch se sert, et rien d'autre. Mettez le nom de la base à la place de
 `<meet database>`.
 
@@ -555,13 +575,16 @@ tables dont Splouch se sert, et rien d'autre. Mettez le nom de la base à la pla
 -- Pour chaque base de compétition, connecté à celle-ci en tant que postgres.
 GRANT CONNECT ON DATABASE <meet database> TO splouch;
 GRANT USAGE ON SCHEMA public TO splouch;
-GRANT SELECT ON bsglobal, bsmessage, swimsession, heat, swimresult, relay TO splouch;
+GRANT SELECT ON bsglobal, bsmessage, swimsession, heat, swimresult, relay,
+    relayposition, athlete, club TO splouch;
 ```
 
-`bsglobal` est l'endroit où Meet Manager garde ses réglages, dont le mot de passe de la
-compétition pour l'application SwimRankings. Le Pi en lit deux lignes (le nom de la
-compétition et la version de la structure), mais l'identifiant peut tout lire : gardez son
-mot de passe comme celui de Meet Manager.
+L'identifiant peut lire plus que ce que le Pi prend : `bsglobal` est l'endroit où Meet
+Manager garde ses réglages, dont le mot de passe de la compétition pour l'application
+SwimRankings (le Pi y lit le nom de la compétition et la version de la structure), et
+`athlete` et `club` contiennent des dates de naissance, des numéros de licence et des
+coordonnées (le Pi y lit les noms et les codes de club). Gardez son mot de passe comme
+celui de Meet Manager.
 
 **Sur le Pi :** **Réglages → Compétition → Base de données Meet Manager**. Entrez le nom
 ou l'adresse du PC, le port `5432`, la base de la compétition, `splouch` et son mot de

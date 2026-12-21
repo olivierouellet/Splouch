@@ -36,8 +36,11 @@ def is_csv(path):
     return extension(path) == CSV
 
 
-def load_structured(path):
-    """A `.lxf` or `.hy3` meet file as a `LenexData`."""
+def load_structured(path, database=None):
+    """A `.lxf` or `.hy3` meet file as a `LenexData`. *database* is Meet Manager's,
+    for a `.lxf` only (`lenex_parser.load_lenex`)."""
+    if database is not None and extension(path) == ".lxf":
+        return load_lenex(path, database=database)
     return STRUCTURED[extension(path)](path)
 
 

@@ -1110,7 +1110,7 @@ js_dropbox_last_added       = "Dernier fichier : {file} à {at}, ajouté et char
 js_dropbox_last_err         = "Dernier fichier : {file} à {at} : {error}"
 # Meet Manager's database server (routes/mm_database.py). `{…}` are filled in.
 mm_db_title                 = "Base de données Meet Manager"
-mm_db_hint                  = "Pour une compétition que Meet Manager garde sur un serveur PostgreSQL. Le Pi y lit en quelques secondes chaque série rendue officielle, sans exportation. Les listes de départ viennent toujours du fichier de compétition. Connectez-vous avec l'identifiant en lecture seule du guide d'administration, jamais en tant que postgres."
+mm_db_hint                  = "Pour une compétition que Meet Manager garde sur un serveur PostgreSQL. En quelques secondes et sans exportation, le Pi y lit les couloirs de chaque série (reclassements, forfaits, finales), son heure et son statut, et les résultats officiels. Les épreuves, leurs noms et les sessions viennent toujours du fichier de compétition chargé plus haut. Connectez-vous avec l'identifiant en lecture seule du guide d'administration, jamais en tant que postgres."
 mm_db_host                  = "Serveur (PC de Meet Manager)"
 mm_db_port                  = "Port"
 mm_db_name                  = "Base de données"
