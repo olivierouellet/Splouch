@@ -180,6 +180,7 @@ offers for a heat that has not been swum:
 | --- | --- | --- | --- |
 | `NULL` | (none) | no `status` | — |
 | `NULL` | created / créée / creados: MM does not keep it | no `status` | — |
+| 2 | (not in the menu: set by a Lenex import) | `SEEDED` | `SEEDED` |
 | 3 | running / en cours / running | `RUNNING` | — |
 | 4 | unofficial / inofficielle / provisional | `UNOFFICIAL` | `SEEDED`, as soon as one of its heats is 4 |
 | 5 | official / officielle / árbitro | `OFFICIAL` | `OFFICIAL`, once every heat that has swimmers is 5 |
@@ -191,9 +192,10 @@ offers for a heat that has not been swum:
   theirs). It is never enough on its own: a result is official only while its heat is 5.
 - Event 22 stays `OFFICIAL` with its empty heats, one of them `RUNNING`: the EVENT
   status only counts heats with swimmers in them.
-- 0, 1 and 2 never occurred, and the menu has no other choice: they are either unused or
-  something MM sets on its own. The reader keeps 5 and nothing else, so it does not need
-  them.
+- 2 appeared only in the imported meets of the schedule capture (three heats whose file
+  said `SEEDED`), and the export writes it back as `SEEDED`. 0 and 1 never occurred, and
+  the menu has no other choice: they are either unused or something MM sets on its own.
+  The reader keeps 5 and nothing else, so it does not need them.
 - The export of this copy was taken a minute before the database was copied, and holds
   three empty heats (in events 21 and 22) that were deleted in between: a reminder that an
   export and the database can disagree for as long as someone is editing.
@@ -215,7 +217,7 @@ offers for a heat that has not been swum:
 
 - The `.mdb` variant (gate item 5).
 - A second MM version.
-- What sets `racestatus` 0 to 2, if anything does.
+- What sets `racestatus` 0 and 1, if anything does.
 
 ### Security
 
@@ -385,23 +387,44 @@ from the day before stays the fallback when the database is unreachable.
 
 Each item: the MM table and columns, what is known, and what a capture must show.
 
+**Schedule capture (2026-12-21).** One PostgreSQL data folder with four meets: three of
+the Lenex files in `private/lenex` imported into MM 11.85476 (a five-day long-course
+championship with `PRE`/`FIN`, swim-offs, time trials and extra heats; a short-course
+meet with A, B and Splash `F` finals and fastest heats; a team festival with relays of up
+to eight swimmers), and a small meet made by hand for what those lack (`SEM`,
+`TIMETRIAL` with age groups, `EXTRAHEATS`, `FHT`, a style of its own, an athlete with
+`nameprefix` and `middlename`), with its export. The imports carry the **structure only**:
+sessions, events, styles and age groups, but no heat, club, athlete or entry. MM gives
+the imported rows new ids, so events were matched by session number and order: 302
+events, 25 sessions and 735 age groups.
+
+**With heats and entries (2026-12-21, same day).** The same data folder again, after
+the championship and the short-course meet were imported a second time with their
+heats and entries, and the first capture's meet beside them; each with an entries export
+and a results export taken just after the copy: 232 events, 716 heats, 5,584 individual
+entries and 365 relays compared. The festival's import came after the copy (its
+database has no heat), so relay reserves and relays of eight are still unchecked. In
+these exports `eventid` and `heatid` are MM's own ids again.
+
 | Lenex | MM | Known | To map |
 | --- | --- | --- | --- |
-| EVENT `number`, `eventid`, `order` | `swimevent.eventnumber`, `swimeventid`, `sortcode` | `eventid` = `swimeventid`; numbers | the order: `sortcode`, `daytime` or both |
-| EVENT `round` | `swimevent.round` (smallint) | 1 is `TIM` | every code: `PRE`, `SEM`, `FIN`, `SOP`, `SOS`, `SOQ`, `FHT`, `EXTRAHEATS`, … The capture has three events with code 11 and no number: what they are, and whether the export writes them |
-| EVENT `preveventid` | `swimevent.preveventid` | -1 for none | how prelims, semis, finals and swim-offs link; `roundname`, `roundone` |
-| EVENT `gender` | `swimevent.gender` | 0 in the capture | 1, 2, 3 against `M`, `F`, `X`; `athlete.gender` too |
-| EVENT `daytime`, `status` | `swimevent.daytime`, derived | heats' status gives the event's | `daytime` on its dummy date, as for heats |
-| SWIMSTYLE `distance`, `relaycount`, `stroke`, `technique`, `name` | `swimstyle` via `swimevent.swimstyleid` | — | every column; strokes and techniques by code; a style with a name of its own (artistic, diving) |
-| AGEGROUP `agemin`, `agemax`, `gender`, `name` | `agegroup` (`swimeventid`, `agemin`, `agemax`, `gender`, `name`, `code`) | the columns exist | -1 for open ends; which groups an event writes; `heat.agegroupid` for a finals heat per age group |
-| HEAT `final` | `heat.finalcode` | — | A to D, Splash's `F`, and when it is written |
-| HEAT `order` | `heat.sortcode`, `agegrouporder` | — | which one the export writes |
-| SESSION `number`, `name`, `date`, `daytime`, `endtime`, `warmupfrom`, `warmupuntil`, `course` | `swimsession` | `startdate`, `name` | the rest, the course code (2 = `SCM` in `MEETVALUES`), a meet over two days |
-| SESSION POOL lanes | `swimsession.lanemin`, `lanemax`, or `MEETVALUES` `LANEMIN`, `LANEMAX` | `MEETVALUES` has both | which one wins |
-| MEET `name`, `city`, `course`, `nation`, `state`, `organizer`, `hostclub`, `deadline`, `timing`; FACILITY | `bsglobal` `MEETVALUES` (`KEY=TYPE;value`) | `NAME`, `CITY`, `STATE`, `NATION`, `COURSE`, `FACILITYNAME`, `FACILITYSTREET`, `ORGANIZER`, `HOSTCLUB`, `DEADLINE`, `TIMING` seen | the codes behind `COURSE` and `TIMING`; `D;` dates |
-| ENTRY `status` for a swimmer who will not swim | `swimresult.resultstatus` | the RESULT side is mapped | what an entries export writes for each, before and after the heat |
-| `entrycourse` | `swimresult.entrycourse`, `relay.entrycourse` | 2 = `SCM` | 1 and 3 (`LCM`, `SCY`?) and 0 |
-| CLUB `code`, `shortname`, `name`; ATHLETE names | `club`, `athlete` | mapped and checked | `nameprefix` and a sport class in a last name, seen in no capture |
+| EVENT `number`, `eventid`, `order` | `swimevent.eventnumber`, `swimeventid`, `sortcode` | `eventid` = `swimeventid`; `order` = `sortcode`, which counts from 1 within each session (302 of 302) | — |
+| EVENT `round` | `swimevent.round` (smallint) | 1 `TIM`, 2 `PRE`, 3 `SOP`, 6 `SEM`, 8 `FHT`, 9 `FIN`, 17 `TIMETRIAL`, 18 `EXTRAHEATS` | 4, 5, 7 (probably `QUA`, `SOQ`, `SOS`), and 11: the first capture has three events with 11 and no number, and whether the export writes them |
+| EVENT `preveventid` | `swimevent.preveventid` | the Lenex link as is, -1 for none (302 of 302). `roundname` and `roundone` are always empty, `finalorder` always 1 | — |
+| EVENT `gender` | `swimevent.gender` | 1 `M`, 2 `F`, 3 `X` (0 in the first capture: no gender) | — |
+| EVENT `daytime`, `status` | `swimevent.daytime`, derived | `daytime` rounded to the minute as for heats (22 of 22); empty in every import, and then the export writes none. The status as in section 3 | — |
+| SWIMSTYLE `distance`, `relaycount`, `stroke`, `technique`, `name`, `code`, `swimstyleid` | `swimstyle` via `swimevent.swimstyleid` | `distance` and `relaycount` as is; `stroke` 0 `UNKNOWN`, 1 `FREE`, 2 `BACK`, 3 `BREAST`, 4 `FLY`, 5 `MEDLEY`; `technique` empty. A style of its own has `name`, `code` and `uniqueid` = Lenex `name`, `code` and `swimstyleid` (`Petit chien`, `pc`, 501, stroke 0); the standard styles have neither name nor code | `technique` values (Lenex `KICK`, `DRILL`, …), seen in no capture |
+| AGEGROUP `agemin`, `agemax`, `name` | `agegroup` (`swimeventid`, `sortcode`, `agemin`, `agemax`, `gender`, `name`) | ages and names as is, -1 for an open end (735 of 735). An event the file gives no age group gets one from MM: -1 to -1, no name, the event's gender, and the export leaves it out. `agegroup.gender` is always set (1, 2, 3) and the export never writes it | `heat.agegroupid` for a finals heat per age group: 0 or empty in every heat so far, none of the imports having one |
+| HEAT `final` | `heat.finalcode` | empty in every heat so far: no final was seeded in the imports | A to D, Splash's `F`, and when it is written: a capture with A and B finals seeded |
+| HEAT `order` | `heat.sortcode`, `agegrouporder` | `sortcode` (716 of 716). `agegrouporder` is something else | — |
+| HEAT `daytime` | `heat.daytime` | rounded to the minute (707 of 707); 00:00 or empty is none | — |
+| SESSION `number`, `name`, `date`, `daytime`, `endtime`, `warmupfrom`, `warmupuntil`, `course` | `swimsession` | `sessionnumber`, `name`, `startdate`, and the times of day as is (24 of 25; times on a dummy date). `endtime` 00:00 is none. `course` 0 = none (the meet's), 1 `LCM`, 2 `SCM`. Several sessions a day and five days checked | `SCY` (probably 3); the one session whose start and warm-up times differ from the file |
+| SESSION POOL lanes | `swimsession.lanemin`, `lanemax`, and `MEETVALUES` `LANEMIN`, `LANEMAX` | equal in all four meets. `lanemin` 0 is a file that gave only `lanemax` (Lenex's default, 1, is not stored) | a meet whose sessions differ |
+| MEET `name`, `city`, `course`, `nation`, `state`, `organizer`, `hostclub`, `deadline`, `timing`; FACILITY | `bsglobal` `MEETVALUES` (`KEY=TYPE;value`) | `COURSE` 1 `LCM`, 2 `SCM`; `TIMING` 1 `AUTOMATIC`, 3 `MANUAL1`; `D;` dates are `YYYYMMDDhhmmssfff` (`DEADLINE=D;20260525000000000`). `CITY`, `NATION`, `FACILITYNAME` as is | the other `TIMING` codes; `ORGANIZER` and `HOSTCLUB`, absent from the imports' `MEETVALUES` |
+| ENTRY `status` for a swimmer who will not swim | `swimresult.resultstatus` | the entries export writes `WDR` (6), `DNS` (3), `SICK` (12), `RJC` (99) and `EXH` (1), and nothing for 2, 4, 5, 13 or 14, which only the RESULT carries. A swimmer withdrawn after seeding keeps the heat and lane in both the database and the export; one withdrawn before has `heatid` and `lane` 0 and the export writes neither | — |
+| `entrycourse` | `swimresult.entrycourse`, `relay.entrycourse` | 0 none (the export leaves it out), 1 `LCM`, 2 `SCM`, for swimmers and relays alike | 3, probably `SCY` |
+| RELAYPOSITION beyond the fourth swimmer | `relayposition.relaynumber` | 1 to 4 as is (358 relays); a relay with no swimmers named has no row and the export no RELAYPOSITION | reserves and relays of eight: the festival, imported before the copy |
+| CLUB `code`, `shortname`, `name`; ATHLETE names | `club`, `athlete` | mapped and checked; `athlete.nameprefix` and `middlename` are Lenex `nameprefix` and `middlename`; `athlete.gender` 1 `M`, 2 `F` (5,584 of 5,584) | a sport class in a last name, seen in no capture |
 
 Not needed for the Schedule and left out: records, time standards, points, judges,
 officials, fees, biographies, pictures.
@@ -409,17 +432,17 @@ officials, fees, biographies, pictures.
 ### Captures it needs
 
 Each one is a copy of the meet's PostgreSQL data folder **and** MM's entries export and
-results export taken at the same moment, as for the three captures so far:
+results export taken at the same moment. Done: prelims and finals before the finals are
+seeded, swim-offs, semifinals, fastest heats, extra heats and time trials (rounds and
+links), several days and sessions in long course, a style of its own, and withdrawn
+swimmers. Left:
 
-1. a meet with prelims and finals (`PRE`/`FIN`), before the finals are seeded, after,
-   and once they are swum;
-2. a swim-off, and a meet with semifinals;
-3. A and B finals, and finals per age group;
-4. fastest heats with a timed final, and Splash's extra heats;
-5. a meet over two days, with several sessions, in long course;
-6. an event with a style of its own (not a swimming stroke);
-7. a relay with reserves, and a swimmer withdrawn before the heat (the entries export
-   for item "ENTRY `status`").
+1. A and B finals, and finals per age group, **seeded** (`heat.finalcode`,
+   `heat.agegroupid`): in the short-course meet, seed its finals in MM before copying;
+2. the festival imported with its relays (reserves, relays of eight), copied after the
+   import;
+3. a final once swum, and a swim-off and an extra heat with their heats;
+4. round codes 4, 5, 7 and 11, if MM can make them.
 
 Then the second MM version, which every part of this reader waits on.
 
