@@ -11,7 +11,14 @@ from splouch_times import wire_time
 
 class MeetFileError(ValueError):
     """A meet file Splouch refuses to read, with a reason written for the operator:
-    shown on the page, unlike an unexpected error's, which goes to the log."""
+    shown on the page, unlike an unexpected error's, which goes to the log.
+
+    The page shows `reason`, never the exception itself: only the text the parser
+    wrote reaches the reply."""
+
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
 
 
 class LenexData(NamedTuple):

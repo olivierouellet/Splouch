@@ -88,7 +88,7 @@ def _unreadable(path, error):
     log rather than into the reply."""
     name = os.path.basename(path)
     if isinstance(error, MeetFileError):
-        return f"Could not read {name}: {error}"
+        return f"Could not read {name}: {error.reason}"
     traceback.print_exception(error)
     return f"Could not read {name} — see the log"
 
