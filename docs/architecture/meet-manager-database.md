@@ -118,7 +118,8 @@ so the official time and the console's can be told apart.
 ### 2. Times and statuses
 
 - **Times** are integer milliseconds (`140110` is 2:20.11). `0` is no time. `padtime`
-  uses `2147483647` for none.
+  and `entrytime` use `2147483647` for none; an ENTRY writes that entry time as
+  `entrytime="NT"`, and so does the reader.
 - **`resultstatus`**, confirmed against the Lenex exports (`swimresult` and `relay` alike):
 
   | Value | Lenex `status` | MM's menu (en / fr / es) | In Lenex 3.0 | In `NON_FINISH_STATUSES` |
@@ -292,14 +293,20 @@ As built. Where the build parted from the plan, the bullet says so.
   after its prelims takes over without an export. The rule on heat status is the
   parser's, and the EVENT status MM would export is derived: `OFFICIAL` once every heat
   with swimmers is, else `SEEDED`. A round merged from several EVENTs (Splash's extra
-  heats) is left to the file but for its results by `heatid`; an event MM adds after
-  the export waits for a file.
+  heats) takes the heats of all of them: MM keeps them under the timed final and a
+  file lists them under the extra-heats events, and the heat numbers are the timed
+  final's either way. Where each extra heat stands in the schedule stays the file's.
+  An event MM adds after the export waits for a file.
 - **Checked against MM's own export** of each of the three captures, by
   `load_lenex(file)` against `load_lenex(file, database=…)`: every round's results, every
   heat time and the live rounds agree, and every one of the 438 swims in the export
   (individual and relay) has the same swimmer or team, club, seed and number of legs in
-  its lane. The captures' exports are results exports, which carry no ENTRY: what an
-  *entries* export writes for a swimmer withdrawn before the heat is still to compare.
+  its lane. Then against the schedule capture's exports, which carry their ENTRYs: the
+  start lists, heat times, results and live rounds of the championship (with both
+  1500s in extra heats, read from the database) and the festival come out the same, once the reader wrote `NT`
+  for no entry time, left out a heat at midnight and read only `entrycourse`'s low byte.
+  The short-course meet differs only where MM was used after its export (an event
+  reseeded, a final seeded), which is the point.
 - **Kept** in `~/SplouchData/mm_database/<meet_uid>.json` (`state.set_mm_db`),
   rewritten whole only when something changed, so it survives a restart and a lost
   connection, and applied again when a meet file is loaded or re-uploaded. Nothing is
@@ -421,6 +428,7 @@ the other, and a swim-off was added to event 30.
 | AGEGROUP `agemin`, `agemax`, `name` | `agegroup` (`swimeventid`, `sortcode`, `agemin`, `agemax`, `gender`, `name`) | ages and names as is, -1 for an open end (735 of 735). An event the file gives no age group gets one from MM: -1 to -1, no name, the event's gender, and the export leaves it out. `agegroup.gender` is always set (1, 2, 3) and the export never writes it. A final per age group: `heat.agegroupid` is HEAT `agegroupid`, MM's own id as the AGEGROUP's (2 of 2), and `swimresult.agegroupid` holds each swimmer's group | — |
 | HEAT `final` | `heat.finalcode` | as is for `A`, `B`, `C` (one age group's three finals); `F` for an age group's only final, and the export then writes no `final` (5 heats). The file it came from, MM 11.85099, did write `F` on 7 heats | — |
 | HEAT `order` | `heat.sortcode`, `agegrouporder` | `sortcode` (1,084 of 1,084). `agegrouporder` is something else, often empty | — |
+| Extra heats: a HEAT inside its EXTRAHEATS EVENT | `heat.seedeventid` | the heat stays the timed final's (`heat.swimeventid`, its entries too, in the final's session), and `seedeventid` names the extra-heats event it is swum in; the export writes the HEAT under that event, with its own `heatid`, number and time, and nothing under the final. Empty for every other heat: the 7 women's 1500 heats are the only ones set, of 1,096 in the five meets. An import can drop the link: the heats then stay under the final in the export too (the men's 1500 of the championship, kept so for comparison) | — |
 | HEAT `daytime` | `heat.daytime` | rounded to the minute (1,073 of 1,073); 00:00 or empty is none | — |
 | SESSION `number`, `name`, `date`, `daytime`, `endtime`, `warmupfrom`, `warmupuntil`, `course` | `swimsession` | `sessionnumber`, `name`, `startdate`, and the times of day as is (24 of 25; times on a dummy date). `endtime` 00:00 is none. `course` 0 = none (the meet's), 1 `LCM`, 2 `SCM`. Several sessions a day and five days checked | `SCY` (probably 3); the one session whose start and warm-up times differ from the file |
 | SESSION POOL lanes | `swimsession.lanemin`, `lanemax`, and `MEETVALUES` `LANEMIN`, `LANEMAX` | equal in all four meets. `lanemin` 0 is a file that gave only `lanemax` (Lenex's default, 1, is not stored) | a meet whose sessions differ |
@@ -437,13 +445,12 @@ officials, fees, biographies, pictures.
 
 Each one is a copy of the meet's PostgreSQL data folder **and** MM's entries export and
 results export taken at the same moment. Done: prelims and finals before the finals are
-seeded, swim-offs, semifinals, fastest heats, extra heats and time trials (rounds and
-links), several days and sessions in long course, a style of its own, withdrawn
+seeded, swim-offs, semifinals, fastest heats, extra heats (with their heats) and time
+trials (rounds and links), several days and sessions in long course, a style of its own, withdrawn
 swimmers, relays of eight, a final per age group seeded and part swum, with its
 reserves, A, B and C finals, a swim-off with its heat. Left:
 
-1. an extra heat with its heats;
-2. round codes 4, 5 and 7, if MM can make them, and what MM calls 10 and 11.
+1. round codes 4, 5 and 7, if MM can make them, and what MM calls 10 and 11.
 
 Then the second MM version, which every part of this reader waits on.
 
