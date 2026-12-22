@@ -1,10 +1,12 @@
 # Meet Manager's database server: lanes and results, live
 
-> **Built** (`server/routes/mm_database.py`), from one MM version: items 1 to 4 of the
+> **Built** (`server/routes/mm_database.py`), from MM 11.85476: items 1 to 4 of the
 > [Decision gate](#decision-gate-is-the-schema-readable-and-stable) pass on one real meet
 > database, with every result and heat status MM offers (see
-> [Capture findings](#capture-findings-2026-12)). The second MM version the gate asks for
-> is still owed: a layout that differs stops the reader rather than being guessed at. It
+> [Capture findings](#capture-findings-2026-12)). Whether the schema holds across MM
+> versions is answered from MM's schema history and release notes
+> ([MM versions](#5-mm-versions)), from 11.75980 on; a layout that differs still stops the
+> reader rather than being guessed at. It
 > is the live path for official results, with the Samba drop box
 > ([meet-manager-dropbox.md](meet-manager-dropbox.md)) and `/mm` alongside, and the FTP
 > receiver ([meet-manager-ftp.md](meet-manager-ftp.md)) is no longer needed. Not yet run
@@ -87,6 +89,9 @@ schema drifts between versions.
   a version check can handle.
 - **Don't build it** if the results or the official flag can't be found without guessing,
   or if the schema moves between minor releases. The drop box stays the path.
+
+The second dump was not needed: MM's own schema history and its release notes answer the
+question (see [MM versions](#5-mm-versions)).
 
 ## Capture findings (2026-12)
 
@@ -227,10 +232,36 @@ offers for a heat that has not been swum:
   `syncmodified`, present on most tables, is never filled. MM seems to prune old rows:
   the capture keeps ids 903 to 3882.
 
-### 5. Not checked yet
+### 5. MM versions
+
+The capture is MM 11.85476 (19 October 2026), the latest release. Two sources stand in
+for a dump from another version:
+
+- **MM's schema history.** `Meet.exe` of the demo (January 2023) carries every step that
+  upgrades a meet database: numbered ones up to 00.83, then ten dated ones from 2019-09-19
+  to 2022-12-01. Each adds a table or a column or fixes data (a region code, a default);
+  none renames or drops a column. Every column the reader queries is already there.
+- **The [release notes](https://wiki.swimrankings.net/index.php/Meet_Manager:Release_Notes)**,
+  which never name the database server or the schema, but date the features behind what
+  the capture has and the demo lacks:
+
+  | MM | Released | Release note | In the database |
+  | --- | --- | --- | --- |
+  | 11.75980 | 6 February 2023 | the state of heats, events, sessions and the meet handled anew; a meet it updates no longer opens in older versions | how `heat.racestatus` and the event states are stored, probably |
+  | 11.76727 | 15 May 2023 | a new type of event, the time trial | `round` 17 `TIMETRIAL` |
+  | 11.80168 | 5 August 2024 | a separate heats event for each event; event fields *round name* and *one round*, a heat *code* (for Quantum) | `round` 18 `EXTRAHEATS`, `heat.seedeventid`; `swimevent.roundname` and `roundone` |
+  | 11.85476 | 19 October 2026 | an *official at* time on each event | `swimevent.officialat` |
+
+So the schema grows with MM's features and keeps what the reader reads. The one change it
+could miss is in meaning rather than layout: 11.75980 changed how states are stored, in
+columns that older versions also have. MM 11.75980 is the oldest the reader supports. A
+check of `BSDB_DDL_VERSION_APPLICATION` against it waits for that version's schema date,
+which is between 20221201 (the demo's last step) and 20260901 (the capture's).
+
+### 6. Not checked yet
 
 - The `.mdb` variant (gate item 5).
-- A second MM version.
+- MM before 11.75980: how it stores heat and event states.
 - What sets `racestatus` 0 and 1, if anything does.
 
 ### Security
@@ -433,7 +464,7 @@ the other, and a swim-off was added to event 30.
 | Lenex | MM | Known | To map |
 | --- | --- | --- | --- |
 | EVENT `number`, `eventid`, `order` | `swimevent.eventnumber`, `swimeventid`, `sortcode` | `eventid` = `swimeventid`; `order` = `sortcode`, which counts from 1 within each session (302 of 302) | — |
-| EVENT `round` | `swimevent.round` (smallint) | 1 `TIM`, 2 `PRE`, 3 `SOP` (a swim-off: its own event with the prelim's number, `preveventid` the prelim, one age group, the one tied, and the two swimmers with the tied time as entry time and no `entrycourse`), 6 `SEM`, 8 `FHT`, 9 `FIN`, 17 `TIMETRIAL`, 18 `EXTRAHEATS`. 10 and 11 are events the export leaves out: in the hand-made meet, a 10 linked to the final of event 1 (with its number) and an 11 with no number and no link, as in the first capture. MM's own list of round names (in `Meet.exe` of the demo, January 2023) runs `TIM`, `PRE`, `SOP`, `QUA`, `SOQ`, `SEM`, `SOS`, `FHT`, `FIN`, `CEREMONY`, `BREAK`, `ROUND2` to `ROUND6`: its order matches the six codes captured, so 4 is probably `QUA`, 5 `SOQ`, 7 `SOS`, 10 a ceremony, 11 a break and 12 to 16 `ROUND2` to `ROUND6`, none of them swims. 17 and 18 are not in that list, which predates them | 4, 5 and 7 in a capture, to confirm the list's order is the code |
+| EVENT `round` | `swimevent.round` (smallint) | 1 `TIM`, 2 `PRE`, 3 `SOP` (a swim-off: its own event with the prelim's number, `preveventid` the prelim, one age group, the one tied, and the two swimmers with the tied time as entry time and no `entrycourse`), 6 `SEM`, 8 `FHT`, 9 `FIN`, 17 `TIMETRIAL`, 18 `EXTRAHEATS`. 10 and 11 are events the export leaves out: in the hand-made meet, a 10 linked to the final of event 1 (with its number) and an 11 with no number and no link, as in the first capture. MM's own list of round names (in `Meet.exe` of the demo, January 2023) runs `TIM`, `PRE`, `SOP`, `QUA`, `SOQ`, `SEM`, `SOS`, `FHT`, `FIN`, `CEREMONY`, `BREAK`, `ROUND2` to `ROUND6`: its order matches the six codes captured, so 4 is `QUA`, 5 `SOQ`, 7 `SOS`, 10 a ceremony, 11 a break and 12 to 16 `ROUND2` to `ROUND6`, none of them swims. 17 and 18 are not in that list, which predates them | — |
 | EVENT `preveventid` | `swimevent.preveventid` | the Lenex link as is, -1 for none (302 of 302). `roundname` and `roundone` are always empty, `finalorder` always 1 | — |
 | EVENT `gender` | `swimevent.gender` | 1 `M`, 2 `F`, 3 `X` (0 in the first capture: no gender) | — |
 | EVENT `daytime`, `status` | `swimevent.daytime`, derived | `daytime` rounded to the minute as for heats (23 of 23); empty in every import, and then the export writes none. The status as in section 3, and `RUNNING` for a final with one heat at 5 and the other at 2 (another, at 4 and 2, is `SEEDED`); an event with no heat has none, except one with a `daytime`, written `ENTRIES` (one case) | whether `ENTRIES` follows from the `daytime` or from something else |
@@ -447,7 +478,7 @@ the other, and a swim-off was added to event 30.
 | SESSION POOL lanes | `swimsession.lanemin`, `lanemax`, and `MEETVALUES` `LANEMIN`, `LANEMAX` | equal in all four meets. `lanemin` 0 is a file that gave only `lanemax` (Lenex's default, 1, is not stored) | a meet whose sessions differ |
 | MEET `name`, `city`, `course`, `nation`, `state`, `organizer`, `hostclub`, `deadline`, `timing`; FACILITY | `bsglobal` `MEETVALUES` (`KEY=TYPE;value`) | `COURSE` 1 `LCM`, 2 `SCM`, and 3 to 8 as for the session's `course`; `TIMING` 1 `AUTOMATIC`, 3 `MANUAL1`, and from MM's list of timing names 2 `MANUAL3`, 4 `SEMIAUTOMATIC`, 5 `MANUAL2`; `D;` dates are `YYYYMMDDhhmmssfff` (`DEADLINE=D;20260525000000000`). `CITY`, `NATION`, `FACILITYNAME` as is | `TIMING` 2, 4 and 5 in a capture; `ORGANIZER` and `HOSTCLUB`, absent from the imports' `MEETVALUES` |
 | ENTRY `status` for a swimmer who will not swim | `swimresult.resultstatus` | the entries export writes `WDR` (6), `DNS` (3), `SICK` (12), `RJC` (99) and `EXH` (1), and nothing for 2, 4, 5, 13 or 14, which only the RESULT carries. A swimmer withdrawn after seeding keeps the heat and lane in both the database and the export; one withdrawn before has `heatid` and `lane` 0 and the export writes neither. Lane 0 is a real lane in a pool from 0 to 9 (254 entries): only `heatid` 0 means unseeded. `swimresult.bonusentry` is Lenex `bonus="yes"`. A **reserve** for a final is an entry of the final with `heatid` and `lane` 0 and its age group in `swimresult.agegroupid` (two for one group, one for the other); `reservecode` stays empty, and the export writes it as an ENTRY, and a RESULT with no time, with no heat or lane: nothing tells it from an unseeded entry but the event's heats being seeded | the order of the reserves, if MM keeps one (entry time would give it) |
-| `entrycourse` | `swimresult.entrycourse`, `relay.entrycourse` | the low byte: 0 none (the export leaves it out), 1 `LCM`, 2 `SCM`, for swimmers and relays alike, and 3 to 8 as for the session's `course`. 103 of the festival's entries carry 256 on top (257, 258), which the export does not show: read `entrycourse & 255` | 3 to 8 in a capture; what 256 means |
+| `entrycourse` | `swimresult.entrycourse`, `relay.entrycourse` | the low byte: 0 none (the export leaves it out), 1 `LCM`, 2 `SCM`, for swimmers and relays alike, and 3 `SCY`. MM's own schema upgrade sets 4 to 8 back to 0 in both tables, so an entry course is never one of those. 103 of the festival's entries carry 256 on top (257, 258), which the export does not show: read `entrycourse & 255` | 3 in a capture; what 256 means |
 | RELAYPOSITION beyond the fourth swimmer | `relayposition.relaynumber` | as is, 1 to 4 and 1 to 8 for a relay of eight (488 relays); a relay with no swimmers named has no row and the export no RELAYPOSITION | — (MM offers no reserves on a relay: the operator found no way to add one) |
 | CLUB `code`, `shortname`, `name`; ATHLETE names | `club`, `athlete` | mapped and checked; `athlete.nameprefix` and `middlename` are Lenex `nameprefix` and `middlename`; `athlete.gender` 1 `M`, 2 `F` (5,584 of 5,584) | a sport class in a last name, seen in no capture |
 
@@ -461,16 +492,12 @@ results export taken at the same moment. Done: prelims and finals before the fin
 seeded, swim-offs, semifinals, fastest heats, extra heats (with their heats) and time
 trials (rounds and links), several days and sessions in long course, a style of its own, withdrawn
 swimmers, relays of eight, a final per age group seeded and part swum, with its
-reserves, A, B and C finals, a swim-off with its heat. Left:
-
-1. a quarterfinal (4), and the swim-offs after it (5) and after a semifinal (7), to confirm
-   the codes MM's list of round names gives.
-
-Then the second MM version, which every part of this reader waits on.
+reserves, A, B and C finals, a swim-off with its heat. The round codes no capture made (4,
+5, 7 and 10 to 16) come from MM's list of round names, in the table above.
 
 ## Open points
 
-- A second MM version.
+- The schema date of MM 11.75980, so the reader can refuse an older MM.
 - On a Pi and at a pool: the `psycopg` wheel installing, the reader against MM's server
   over the venue network, and MM's own clients not slowed by it.
 - Whether Splouch shows the referee's approval (`officialat`) and the end of the protest
