@@ -314,7 +314,7 @@ function _mmDbShow(d) {
     _mmDbField('name').value = d.database || '';
     _mmDbField('user').value = d.user || '';
     _mmDbField('enabled').checked = !!d.enabled;
-    var pw = _mmDbField('password');
+    var pw = /** @type {HTMLInputElement} */ (_mmDbField('password'));
     pw.value = '';
     pw.placeholder = d.password_set ? pw.getAttribute('data-kept') : '';
 }
