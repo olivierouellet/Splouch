@@ -120,7 +120,8 @@ so the official time and the console's can be told apart.
 - **Times** are integer milliseconds (`140110` is 2:20.11). `0` is no time. `padtime`
   and `entrytime` use `2147483647` for none; an ENTRY writes that entry time as
   `entrytime="NT"`, and so does the reader.
-- **`resultstatus`**, confirmed against the Lenex exports (`swimresult` and `relay` alike):
+- **`resultstatus`**, confirmed against the Lenex exports (`swimresult` and `relay` alike),
+  except 7 to 11:
 
   | Value | Lenex `status` | MM's menu (en / fr / es) | In Lenex 3.0 | In `NON_FINISH_STATUSES` |
   | --- | --- | --- | --- | --- |
@@ -131,6 +132,11 @@ so the official time and the console's can be told apart.
   | 4 | `DNF` | did not finish / abandon / retirado | yes | yes |
   | 5 | `DSQ` | disqualified (full) / disqualifié (antisport.) / disqualified (full) | yes | yes |
   | 6 | `WDR` | withdrawn / forfait déclaré / baja | yes | yes |
+  | 7 | `SUI.DSQ10`, read as `DSQ` | DQ. 10 | no: Splash's | yes, as `DSQ` |
+  | 8 | `SUI.DSQ20`, read as `DSQ` | DQ. 20 | no: Splash's | yes, as `DSQ` |
+  | 9 | `SUI.RED10`, read as `DSQ` | Red.10 | no: Splash's | yes, as `DSQ` |
+  | 10 | `SUI.RED20`, read as `DSQ` | Red.20 | no: Splash's | yes, as `DSQ` |
+  | 11 | `SUI.RED60`, read as `DSQ` | Red.60 | no: Splash's | yes, as `DSQ` |
   | 12 | `SICK` | sick / malade / baja por enfermedad | yes | yes |
   | 13 | `OTL` | out of time limit / temps hors limite / tiempo fuera de límite | no: Splash's | yes |
   | 14 | `ADV` | adverted / annoncé / amonestado | no: Splash's | no: a finish |
@@ -140,6 +146,13 @@ so the official time and the console's can be told apart.
     *disqualifié pour un comportement antisportif*). Lenex has no code for it, so the
     export writes a plain `DSQ`, and the database is the only place that tells the two
     apart.
+  - 7 to 11 are in no capture. MM's own list of status names (in `Meet.exe` of the
+    demo, January 2023) runs `EXH`, `DSQ`, `DNS`, `DNF`, `WDR`, `SUI.DSQ10`,
+    `SUI.DSQ20`, `SUI.RED10`, `SUI.RED20`, `SUI.RED60`, `SICK`, `OTL`, `ADV`: with 5,
+    which has no name of its own, after `DNF`, every captured code falls in its place.
+    The labels are MM's short ones (`DQ. 10`, `Red.10`). They look like Swiss
+    disqualifications and reductions; what the export writes for them is not known,
+    and the reader reads them all as `DSQ`, so that none counts as a finish.
   - In French, `DNS` is *forfait non déclaré* and `WDR` *forfait déclaré*: both are a
     swimmer who did not swim, told apart by whether the withdrawal was announced.
   - MM keeps the time typed or timed on the lane whatever the status, and the export
@@ -420,7 +433,7 @@ the other, and a swim-off was added to event 30.
 | Lenex | MM | Known | To map |
 | --- | --- | --- | --- |
 | EVENT `number`, `eventid`, `order` | `swimevent.eventnumber`, `swimeventid`, `sortcode` | `eventid` = `swimeventid`; `order` = `sortcode`, which counts from 1 within each session (302 of 302) | — |
-| EVENT `round` | `swimevent.round` (smallint) | 1 `TIM`, 2 `PRE`, 3 `SOP` (a swim-off: its own event with the prelim's number, `preveventid` the prelim, one age group, the one tied, and the two swimmers with the tied time as entry time and no `entrycourse`), 6 `SEM`, 8 `FHT`, 9 `FIN`, 17 `TIMETRIAL`, 18 `EXTRAHEATS`. 10 and 11 are events the export leaves out: in the hand-made meet, a 10 linked to the final of event 1 (with its number) and an 11 with no number and no link, as in the first capture | 4, 5, 7 (probably `QUA`, `SOQ`, `SOS`); what MM calls the 10 and the 11 |
+| EVENT `round` | `swimevent.round` (smallint) | 1 `TIM`, 2 `PRE`, 3 `SOP` (a swim-off: its own event with the prelim's number, `preveventid` the prelim, one age group, the one tied, and the two swimmers with the tied time as entry time and no `entrycourse`), 6 `SEM`, 8 `FHT`, 9 `FIN`, 17 `TIMETRIAL`, 18 `EXTRAHEATS`. 10 and 11 are events the export leaves out: in the hand-made meet, a 10 linked to the final of event 1 (with its number) and an 11 with no number and no link, as in the first capture. MM's own list of round names (in `Meet.exe` of the demo, January 2023) runs `TIM`, `PRE`, `SOP`, `QUA`, `SOQ`, `SEM`, `SOS`, `FHT`, `FIN`, `CEREMONY`, `BREAK`, `ROUND2` to `ROUND6`: its order matches the six codes captured, so 4 is probably `QUA`, 5 `SOQ`, 7 `SOS`, 10 a ceremony, 11 a break and 12 to 16 `ROUND2` to `ROUND6`, none of them swims. 17 and 18 are not in that list, which predates them | 4, 5 and 7 in a capture, to confirm the list's order is the code |
 | EVENT `preveventid` | `swimevent.preveventid` | the Lenex link as is, -1 for none (302 of 302). `roundname` and `roundone` are always empty, `finalorder` always 1 | — |
 | EVENT `gender` | `swimevent.gender` | 1 `M`, 2 `F`, 3 `X` (0 in the first capture: no gender) | — |
 | EVENT `daytime`, `status` | `swimevent.daytime`, derived | `daytime` rounded to the minute as for heats (23 of 23); empty in every import, and then the export writes none. The status as in section 3, and `RUNNING` for a final with one heat at 5 and the other at 2 (another, at 4 and 2, is `SEEDED`); an event with no heat has none, except one with a `daytime`, written `ENTRIES` (one case) | whether `ENTRIES` follows from the `daytime` or from something else |
@@ -430,11 +443,11 @@ the other, and a swim-off was added to event 30.
 | HEAT `order` | `heat.sortcode`, `agegrouporder` | `sortcode` (1,084 of 1,084). `agegrouporder` is something else, often empty | — |
 | Extra heats: a HEAT inside its EXTRAHEATS EVENT | `heat.seedeventid` | the heat stays the timed final's (`heat.swimeventid`, its entries too, in the final's session), and `seedeventid` names the extra-heats event it is swum in; the export writes the HEAT under that event, with its own `heatid`, number and time, and nothing under the final. Empty for every other heat: the 7 women's 1500 heats are the only ones set, of 1,096 in the five meets. An import can drop the link: the heats then stay under the final in the export too (the men's 1500 of the championship, kept so for comparison) | — |
 | HEAT `daytime` | `heat.daytime` | rounded to the minute (1,073 of 1,073); 00:00 or empty is none | — |
-| SESSION `number`, `name`, `date`, `daytime`, `endtime`, `warmupfrom`, `warmupuntil`, `course` | `swimsession` | `sessionnumber`, `name`, `startdate`, and the times of day as is (24 of 25; times on a dummy date). `endtime` 00:00 is none. `course` 0 = none (the meet's), 1 `LCM`, 2 `SCM`. Several sessions a day and five days checked | `SCY` (probably 3); the one session whose start and warm-up times differ from the file |
+| SESSION `number`, `name`, `date`, `daytime`, `endtime`, `warmupfrom`, `warmupuntil`, `course` | `swimsession` | `sessionnumber`, `name`, `startdate`, and the times of day as is (24 of 25; times on a dummy date). `endtime` 00:00 is none. `course` 0 = none (the meet's), 1 `LCM`, 2 `SCM`; MM's list of course names goes on with 3 `SCY`, 4 `SCM33`, 5 `SCM16`, 6 `SCM20`, 7 `OPEN` (open water) and 8 `SCM12`, none in a capture. Several sessions a day and five days checked | 3 to 8 in a capture; the one session whose start and warm-up times differ from the file |
 | SESSION POOL lanes | `swimsession.lanemin`, `lanemax`, and `MEETVALUES` `LANEMIN`, `LANEMAX` | equal in all four meets. `lanemin` 0 is a file that gave only `lanemax` (Lenex's default, 1, is not stored) | a meet whose sessions differ |
-| MEET `name`, `city`, `course`, `nation`, `state`, `organizer`, `hostclub`, `deadline`, `timing`; FACILITY | `bsglobal` `MEETVALUES` (`KEY=TYPE;value`) | `COURSE` 1 `LCM`, 2 `SCM`; `TIMING` 1 `AUTOMATIC`, 3 `MANUAL1`; `D;` dates are `YYYYMMDDhhmmssfff` (`DEADLINE=D;20260525000000000`). `CITY`, `NATION`, `FACILITYNAME` as is | the other `TIMING` codes; `ORGANIZER` and `HOSTCLUB`, absent from the imports' `MEETVALUES` |
+| MEET `name`, `city`, `course`, `nation`, `state`, `organizer`, `hostclub`, `deadline`, `timing`; FACILITY | `bsglobal` `MEETVALUES` (`KEY=TYPE;value`) | `COURSE` 1 `LCM`, 2 `SCM`, and 3 to 8 as for the session's `course`; `TIMING` 1 `AUTOMATIC`, 3 `MANUAL1`, and from MM's list of timing names 2 `MANUAL3`, 4 `SEMIAUTOMATIC`, 5 `MANUAL2`; `D;` dates are `YYYYMMDDhhmmssfff` (`DEADLINE=D;20260525000000000`). `CITY`, `NATION`, `FACILITYNAME` as is | `TIMING` 2, 4 and 5 in a capture; `ORGANIZER` and `HOSTCLUB`, absent from the imports' `MEETVALUES` |
 | ENTRY `status` for a swimmer who will not swim | `swimresult.resultstatus` | the entries export writes `WDR` (6), `DNS` (3), `SICK` (12), `RJC` (99) and `EXH` (1), and nothing for 2, 4, 5, 13 or 14, which only the RESULT carries. A swimmer withdrawn after seeding keeps the heat and lane in both the database and the export; one withdrawn before has `heatid` and `lane` 0 and the export writes neither. Lane 0 is a real lane in a pool from 0 to 9 (254 entries): only `heatid` 0 means unseeded. `swimresult.bonusentry` is Lenex `bonus="yes"`. A **reserve** for a final is an entry of the final with `heatid` and `lane` 0 and its age group in `swimresult.agegroupid` (two for one group, one for the other); `reservecode` stays empty, and the export writes it as an ENTRY, and a RESULT with no time, with no heat or lane: nothing tells it from an unseeded entry but the event's heats being seeded | the order of the reserves, if MM keeps one (entry time would give it) |
-| `entrycourse` | `swimresult.entrycourse`, `relay.entrycourse` | the low byte: 0 none (the export leaves it out), 1 `LCM`, 2 `SCM`, for swimmers and relays alike. 103 of the festival's entries carry 256 on top (257, 258), which the export does not show: read `entrycourse & 255` | 3, probably `SCY`; what 256 means |
+| `entrycourse` | `swimresult.entrycourse`, `relay.entrycourse` | the low byte: 0 none (the export leaves it out), 1 `LCM`, 2 `SCM`, for swimmers and relays alike, and 3 to 8 as for the session's `course`. 103 of the festival's entries carry 256 on top (257, 258), which the export does not show: read `entrycourse & 255` | 3 to 8 in a capture; what 256 means |
 | RELAYPOSITION beyond the fourth swimmer | `relayposition.relaynumber` | as is, 1 to 4 and 1 to 8 for a relay of eight (488 relays); a relay with no swimmers named has no row and the export no RELAYPOSITION | — (MM offers no reserves on a relay: the operator found no way to add one) |
 | CLUB `code`, `shortname`, `name`; ATHLETE names | `club`, `athlete` | mapped and checked; `athlete.nameprefix` and `middlename` are Lenex `nameprefix` and `middlename`; `athlete.gender` 1 `M`, 2 `F` (5,584 of 5,584) | a sport class in a last name, seen in no capture |
 
@@ -450,7 +463,8 @@ trials (rounds and links), several days and sessions in long course, a style of 
 swimmers, relays of eight, a final per age group seeded and part swum, with its
 reserves, A, B and C finals, a swim-off with its heat. Left:
 
-1. round codes 4, 5 and 7, if MM can make them, and what MM calls 10 and 11.
+1. a quarterfinal (4), and the swim-offs after it (5) and after a semifinal (7), to confirm
+   the codes MM's list of round names gives.
 
 Then the second MM version, which every part of this reader waits on.
 
