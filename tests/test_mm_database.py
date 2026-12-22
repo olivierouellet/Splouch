@@ -252,12 +252,14 @@ def test_a_lane_is_who_swims_it():
                 club="Aqua Club",
             ),
             _entry(6001, 5, seed=2147483647, course=0, code="", short="", club="Aqua"),
+            _entry(6001, 6, seed=0, course=258),
         ]
     )["events"]["1001"][1]["lanes"]
     assert heats == {
         3: _swimmer("Jane Smith", seed="00:00:31.00"),
         4: _swimmer("Lou van den Hoogenband", club="Aqua", seed="00:00:31.00"),
-        5: _swimmer("Jane Smith", club="Aqua", course=""),
+        5: _swimmer("Jane Smith", club="Aqua", seed="NT", course=""),  # as MM's ENTRY
+        6: _swimmer("Jane Smith"),  # 258: SCM, with a flag the export does not show
     }
 
 
@@ -367,6 +369,95 @@ def test_a_final_seeded_in_mm_takes_over_from_its_prelims(meet):
     assert state.meet.live_rounds == {3: "final"}
     assert _names(3, 1) == {4: "Mary Doe"}
     assert _lane(3, 1, 4)["seed_time"] == "00:01:09.00"
+
+
+# A 1500 swum in extra heats (Splash): the timed final holds the entries and no
+# heat; each heat is swum in an extra-heats event of its own, alternating with
+# event 1. MM keeps the heats under the timed final (`swimeventid` 1006).
+EXTRA_HEATS = """<?xml version="1.0" encoding="UTF-8"?>
+<LENEX version="3.0">
+  <MEETS><MEET name="Distance Meet" course="LCM">
+    <SESSIONS><SESSION date="2026-12-20" number="1">
+      <EVENTS>
+        <EVENT eventid="1001" number="1" order="1" name="50 Free">
+          <HEATS><HEAT heatid="6001" number="1" daytime="17:00"/></HEATS>
+        </EVENT>
+        <EVENT eventid="1007" number="4" order="2" round="EXTRAHEATS" preveventid="1006">
+          <SWIMSTYLE distance="1500" relaycount="1" stroke="FREE"/>
+          <HEATS><HEAT heatid="6007" number="1" daytime="17:15"/></HEATS>
+        </EVENT>
+        <EVENT eventid="1008" number="4" order="3" round="EXTRAHEATS" preveventid="1006">
+          <SWIMSTYLE distance="1500" relaycount="1" stroke="FREE"/>
+          <HEATS><HEAT heatid="6008" number="2" daytime="17:58"/></HEATS>
+        </EVENT>
+      </EVENTS>
+    </SESSION>
+    <SESSION date="2026-12-21" number="2">
+      <EVENTS>
+        <EVENT eventid="1006" number="4" order="1" round="TIM" name="1500 Free">
+          <SWIMSTYLE distance="1500" relaycount="1" stroke="FREE"/>
+        </EVENT>
+      </EVENTS>
+    </SESSION></SESSIONS>
+    <CLUBS>
+      <CLUB name="Aqua Club" code="AQUA">
+        <ATHLETES>
+          <ATHLETE athleteid="1" lastname="Smith" firstname="Jane">
+            <ENTRIES><ENTRY eventid="1006" heatid="6007" lane="3" entrytime="00:19:30.00"/></ENTRIES>
+          </ATHLETE>
+          <ATHLETE athleteid="2" lastname="Doe" firstname="Mary">
+            <ENTRIES><ENTRY eventid="1006" heatid="6008" lane="4" entrytime="00:18:10.00"/></ENTRIES>
+          </ATHLETE>
+        </ATHLETES>
+      </CLUB>
+    </CLUBS>
+  </MEET></MEETS>
+</LENEX>"""
+
+
+def _distance_heats(under=("1006", "1006")):
+    """MM's two heats of the 1500, Mary Doe moved to heat 1 and heat 2 official,
+    listed under the event ids *under* (MM's `swimeventid`, or the extra-heats
+    events a file names)."""
+    heats = {
+        1: _heat_db(
+            "6007",
+            "",
+            "17:16",
+            {
+                3: _swimmer("Jane Smith", seed="00:19:30.00", course="LCM"),
+                4: _swimmer("Mary Doe", seed="00:18:10.00", course="LCM"),
+            },
+        ),
+        2: _heat_db(
+            "6008",
+            "OFFICIAL",
+            "17:58",
+            {5: _swimmer("Léa Lavoie", seed="00:18:40.00", course="LCM")},
+            {5: {"time": "00:18:31.20", "status": ""}},
+        ),
+    }
+    events = {}
+    for (number, heat), eid in zip(heats.items(), under, strict=True):
+        events.setdefault(eid, {})[number] = heat
+    return {"events": events}
+
+
+@pytest.mark.parametrize(
+    "under", [("1006", "1006"), ("1007", "1008")], ids=["mm", "extra-heats"]
+)
+def test_a_distance_event_in_extra_heats_is_read_from_the_database(under):
+    file = _lxf(EXTRA_HEATS)
+    meet = load_lenex(file, database=_distance_heats(under))
+    assert {h: set(lanes) for h, lanes in meet.start_list[4].items()} == {
+        1: {3, 4},
+        2: {5},
+    }
+    assert meet.start_list[4][2][5]["name"] == "Léa Lavoie"
+    assert meet.heat_times[4] == {1: "17:16", 2: "17:58"}
+    assert meet.results[4][2][5]["time"] == "00:18:31.20"
+    before = load_lenex(_lxf(EXTRA_HEATS)).start_list[4]  # the file alone
+    assert {h: set(lanes) for h, lanes in before.items()} == {1: {3}, 2: {4}}
 
 
 def test_the_relay_shows_its_legs_and_no_more(meet):
@@ -778,7 +869,8 @@ INSERT INTO swimevent VALUES (1001, 1, 1, 1058, '1000-01-01 09:23:56'),
                              (1002, 2, 1, 1058, NULL);
 INSERT INTO heat VALUES (6001, 1001, 1, 5, '1000-01-01 08:29:59.999998'),
                         (6002, 1001, 2, 4, '1000-01-01 08:33:00'),
-                        (6003, 1002, 1, 5, '1000-01-01 08:40:00.000002');
+                        (6003, 1002, 1, 5, '1000-01-01 08:40:00.000002'),
+                        (6004, 1002, 2, NULL, '1000-01-01 00:00:00');
 INSERT INTO club VALUES (1, 'AQUA', '', 'Aqua Club', 'not@for.splouch');
 INSERT INTO athlete VALUES (1, 1, 'Jane', 'Smith', '', '2010-01-01'),
                            (2, 1, 'Mary', 'Doe', '', '2011-01-01');
@@ -860,6 +952,7 @@ def test_the_queries_read_mms_layout(mm_pg):
                     {2: relay},
                     {2: {"time": "00:01:58.70", "status": "DSQ"}},
                 ),
+                2: _heat_db("6004"),  # midnight: a heat with no time
             },
         }
     }

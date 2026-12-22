@@ -283,9 +283,10 @@ def load_lenex(path, database=None):
     {heat_number: heat}}}`, each heat `{"heatid", "status", "daytime", "lanes",
     "results"}` — `status` a Lenex HEAT status or "", `lanes` {lane: {"name",
     "club", "seed_time", "entrycourse", "swimmers"}} of those who swim, `results`
-    as below. A round read from one EVENT whose `eventid` it holds takes its
-    heats, their times, lanes, statuses and results from there; any other heat it
-    holds, by `heatid`, its status and results. The rest is the file's: event
+    as below. A round whose EVENT (or, for Splash's extra heats, any of its
+    EVENTs) has an `eventid` it holds takes its heats, their times, lanes,
+    statuses and results from there; any other heat it holds, by `heatid`, its
+    status and results. The rest is the file's: event
     names, rounds, sessions, age groups and finals. Which round of a number is
     live is then decided as for a file, so a final Meet Manager seeds takes over
     from its prelims without an export.
@@ -682,8 +683,16 @@ def load_lenex(path, database=None):
                 if hid in db_heats
                 else heat.get("status", "").strip().upper()
             )
-        if len(members[rnd]) == 1 and event.get("eventid", "") in db_events:
-            _from_database(rnd, db_events[event.get("eventid", "")])
+        # A round merged from Splash's extra heats takes the heats of every EVENT
+        # it is read from: MM keeps them under the timed final (`swimeventid`)
+        # and swims each in its extra-heats event (`seedeventid`), and a file can
+        # list them under either. Their numbers are the timed final's, one each.
+        held = [m.get("eventid", "") for m in members[rnd]]
+        if any(eid in db_events for eid in held):
+            from_db = {}
+            for eid in held:
+                from_db.update(db_events.get(eid, {}))
+            _from_database(rnd, from_db)
 
     # Heats whose results are shown: see `KEPT_HEAT_STATUSES`.
     tracks_status = any(heat_status.values()) or any(round_status.values())

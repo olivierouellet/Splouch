@@ -115,9 +115,12 @@ STATUSES = {
     13: "OTL",
     99: "RJC",
 }
-# `entrycourse` → Lenex course. 2 is the capture's; 1 and 3 follow MM's order.
+# `entrycourse` → Lenex course, from its low byte: MM sets 256 on some entries
+# (257, 258) for a reason the export does not show. 1 and 2 are the captures'; 3
+# follows MM's order.
 COURSES = {1: "LCM", 2: "SCM", 3: "SCY"}
-# MM's "no entry time", which the export leaves out.
+COURSE_MASK = 0xFF
+# MM's "no entry time", which an ENTRY writes as `entrytime="NT"`.
 NO_TIME = 2147483647
 
 # MM's database names (its *Open Meet from Server* rule), a host name or address,
@@ -213,8 +216,8 @@ def snapshot_from_rows(heat_rows, entry_rows, relay_rows, leg_rows):
         if result not in NOT_SWIMMING_ENTRY_STATUSES:
             heat["lanes"][int(lane)] = {
                 **entry,
-                "seed_time": wire_time(entrytime),
-                "entrycourse": COURSES.get(course or 0, ""),
+                "seed_time": "NT" if entrytime == NO_TIME else wire_time(entrytime),
+                "entrycourse": COURSES.get((course or 0) & COURSE_MASK, ""),
             }
 
     for hid, lane, entrytime, course, swimtime, status, *person in entry_rows:
@@ -324,9 +327,10 @@ def read_meet(conn):
         dates = sorted(d for (d,) in cur.fetchall() if d)
         cur.execute(
             # MM keeps a time of day like 08:47:59.999998 and exports it to the
-            # nearest minute.
+            # nearest minute; midnight is a heat with no time, which it leaves out.
             "SELECT heatid, swimeventid, heatnumber, racestatus,"
-            " to_char(daytime + interval '30 seconds', 'HH24:MI') FROM heat"
+            " CASE WHEN daytime::time <> time '00:00' THEN"
+            " to_char(daytime + interval '30 seconds', 'HH24:MI') END FROM heat"
         )
         heat_rows = cur.fetchall()
         cur.execute(
