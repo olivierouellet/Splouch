@@ -53,12 +53,19 @@ jobs:
 
       - name: Build and push
         # The ref name is a release tag (vYYYY.MM.N) or `master`: both are valid
-        # image tags as they stand.
+        # image tags as they stand. GHCR now and then fails a push with
+        # `unknown blob`, most often while the other architecture pushes to the
+        # same repository: a push is idempotent, so try it three times.
         run: |
           image="ghcr.io/${OWNER,,}/splouch-cloud"
           docker build -f cloud/Dockerfile --build-arg "SPLOUCH_COMMIT=$GITHUB_SHA" \
             -t "$image:$REF_NAME-$ARCH" .
-          docker push "$image:$REF_NAME-$ARCH"
+          for attempt in 1 2 3; do
+            docker push "$image:$REF_NAME-$ARCH" && exit 0
+            echo "::warning::push attempt $attempt failed"
+            sleep $((attempt * 15))
+          done
+          exit 1
 
   manifest:
     name: Publish
