@@ -65,7 +65,10 @@ def proxy_parts(text):
         return None
     if "://" not in text:
         text = "http://" + text
-    parts = urllib.parse.urlsplit(text)
+    try:
+        parts = urllib.parse.urlsplit(text)  # a stray `[` is an IPv6 address
+    except ValueError as e:
+        raise ValueError(f"Not an HTTP proxy address: {text}") from e
     if parts.scheme != "http" or not parts.hostname or parts.path not in ("", "/"):
         raise ValueError(f"Not an HTTP proxy address: {text}")
     try:

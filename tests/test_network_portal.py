@@ -1021,7 +1021,13 @@ def test_proxy_parts(text, parts):
 
 @pytest.mark.parametrize(
     "text",
-    ["socks5://proxy:1080", "https://proxy:443", "proxy:notaport", "http://p:1/x"],
+    [
+        "socks5://proxy:1080",
+        "https://proxy:443",
+        "proxy:notaport",
+        "http://p:1/x",
+        "http://[proxy:1",
+    ],
 )
 def test_proxy_parts_refuses(text):
     import relay
@@ -1035,6 +1041,7 @@ def test_saving_a_bad_proxy_is_refused(monkeypatch):
     monkeypatch.setattr(state_mod(), "save_settings", lambda: None)
     r = network.route_cloud_proxy_set(network.CloudProxy(proxy="socks5://x:1"))
     assert r.status_code == 400 and "cloud_proxy" not in state_mod().settings
+    assert b"socks5" not in r.body
     assert network.route_cloud_proxy_set(network.CloudProxy(proxy=" p:3128 ")) == {
         "ok": True
     }

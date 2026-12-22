@@ -860,10 +860,17 @@ def route_cloud_proxy_set(body: CloudProxy):
     # one. The relay reads it on its next connection attempt.
     import relay
 
+    # A fixed message, not the exception's text, so nothing from an exception
+    # reaches the page.
     try:
         relay.proxy_parts(body.proxy)
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
+    except ValueError:
+        return JSONResponse(
+            {
+                "error": "Not an HTTP proxy address: host:port or user:password@host:port"
+            },
+            status_code=400,
+        )
     state.settings["cloud_proxy"] = body.proxy.strip()
     state.save_settings()
     return {"ok": True}
