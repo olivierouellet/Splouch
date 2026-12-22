@@ -103,21 +103,29 @@ HEAT_STATUSES = {3: "RUNNING", 4: "UNOFFICIAL", 5: "OFFICIAL"}
 # `resultstatus` → the Lenex status the meet file would carry, "" for a finish
 # (see `lenex_parser.NON_FINISH_STATUSES`). 1 (`EXH`) and 14 (`ADV`, a caution)
 # are finishes; 5 is a disqualification for unsportsmanlike conduct, written
-# `DSQ` in Lenex too. A code not listed reads as a finish, as the parser reads a
-# status it does not know.
+# `DSQ` in Lenex too. 7 to 11 are Swiss disqualifications and reductions, known
+# only from MM's list of status names and read as `DSQ` so that none counts as a
+# finish. A code not listed reads as a finish, as the parser reads a status it
+# does not know.
 STATUSES = {
     2: "DSQ",
     3: "DNS",
     4: "DNF",
     5: "DSQ",
     6: "WDR",
+    7: "DSQ",
+    8: "DSQ",
+    9: "DSQ",
+    10: "DSQ",
+    11: "DSQ",
     12: "SICK",
     13: "OTL",
     99: "RJC",
 }
 # `entrycourse` → Lenex course, from its low byte: MM sets 256 on some entries
 # (257, 258) for a reason the export does not show. 1 and 2 are the captures'; 3
-# follows MM's order.
+# follows MM's list of course names, which goes on to 4 `SCM33`, 5 `SCM16`, 6
+# `SCM20`, 7 `OPEN` and 8 `SCM12`, none of them in a pool this reads.
 COURSES = {1: "LCM", 2: "SCM", 3: "SCY"}
 COURSE_MASK = 0xFF
 # MM's "no entry time", which an ENTRY writes as `entrytime="NT"`.

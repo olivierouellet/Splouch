@@ -301,6 +301,11 @@ def test_a_relay_is_its_team_and_its_swimmers():
         (4, "DNF"),
         (5, "DSQ"),  # unsportsmanlike conduct: Lenex `DSQ` too
         (6, "WDR"),
+        (7, "DSQ"),  # 7 to 11: Swiss disqualifications and reductions
+        (8, "DSQ"),
+        (9, "DSQ"),
+        (10, "DSQ"),
+        (11, "DSQ"),
         (12, "SICK"),
         (13, "OTL"),
         (14, ""),  # ADV, a caution: the swim counts
