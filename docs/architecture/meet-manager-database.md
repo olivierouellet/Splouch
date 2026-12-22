@@ -427,7 +427,7 @@ the other, and a swim-off was added to event 30.
 | MEET `name`, `city`, `course`, `nation`, `state`, `organizer`, `hostclub`, `deadline`, `timing`; FACILITY | `bsglobal` `MEETVALUES` (`KEY=TYPE;value`) | `COURSE` 1 `LCM`, 2 `SCM`; `TIMING` 1 `AUTOMATIC`, 3 `MANUAL1`; `D;` dates are `YYYYMMDDhhmmssfff` (`DEADLINE=D;20260525000000000`). `CITY`, `NATION`, `FACILITYNAME` as is | the other `TIMING` codes; `ORGANIZER` and `HOSTCLUB`, absent from the imports' `MEETVALUES` |
 | ENTRY `status` for a swimmer who will not swim | `swimresult.resultstatus` | the entries export writes `WDR` (6), `DNS` (3), `SICK` (12), `RJC` (99) and `EXH` (1), and nothing for 2, 4, 5, 13 or 14, which only the RESULT carries. A swimmer withdrawn after seeding keeps the heat and lane in both the database and the export; one withdrawn before has `heatid` and `lane` 0 and the export writes neither. Lane 0 is a real lane in a pool from 0 to 9 (254 entries): only `heatid` 0 means unseeded. `swimresult.bonusentry` is Lenex `bonus="yes"`. A **reserve** for a final is an entry of the final with `heatid` and `lane` 0 and its age group in `swimresult.agegroupid` (two for one group, one for the other); `reservecode` stays empty, and the export writes it as an ENTRY, and a RESULT with no time, with no heat or lane: nothing tells it from an unseeded entry but the event's heats being seeded | the order of the reserves, if MM keeps one (entry time would give it) |
 | `entrycourse` | `swimresult.entrycourse`, `relay.entrycourse` | the low byte: 0 none (the export leaves it out), 1 `LCM`, 2 `SCM`, for swimmers and relays alike. 103 of the festival's entries carry 256 on top (257, 258), which the export does not show: read `entrycourse & 255` | 3, probably `SCY`; what 256 means |
-| RELAYPOSITION beyond the fourth swimmer | `relayposition.relaynumber` | as is, 1 to 4 and 1 to 8 for a relay of eight (488 relays); a relay with no swimmers named has no row and the export no RELAYPOSITION | reserves: none of the files has one |
+| RELAYPOSITION beyond the fourth swimmer | `relayposition.relaynumber` | as is, 1 to 4 and 1 to 8 for a relay of eight (488 relays); a relay with no swimmers named has no row and the export no RELAYPOSITION | — (MM offers no reserves on a relay: the operator found no way to add one) |
 | CLUB `code`, `shortname`, `name`; ATHLETE names | `club`, `athlete` | mapped and checked; `athlete.nameprefix` and `middlename` are Lenex `nameprefix` and `middlename`; `athlete.gender` 1 `M`, 2 `F` (5,584 of 5,584) | a sport class in a last name, seen in no capture |
 
 Not needed for the Schedule and left out: records, time standards, points, judges,
@@ -443,8 +443,7 @@ swimmers, relays of eight, a final per age group seeded and part swum, with its
 reserves, A, B and C finals, a swim-off with its heat. Left:
 
 1. an extra heat with its heats;
-2. a relay with reserves;
-3. round codes 4, 5 and 7, if MM can make them, and what MM calls 10 and 11.
+2. round codes 4, 5 and 7, if MM can make them, and what MM calls 10 and 11.
 
 Then the second MM version, which every part of this reader waits on.
 
