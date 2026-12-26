@@ -38,6 +38,13 @@ OPTIONS = {
     # where the long one comes out small. No pool setting: every TV starts short.
     "event_name": ("long", "short"),
 }
+# A TV's canvas: the rectangle of its screen the board draws in, for an LED wall
+# whose sending card shows one part of the HDMI picture. Pixels of the TV's own
+# output; up to 8K, and no smaller than a single 16×16 panel.
+CANVAS_MIN = 16
+CANVAS_MAX = 7680
+# The sizes Settings offers, as width × height: common tilings of 64×32 panels.
+CANVAS_PRESETS = ((128, 64), (192, 96), (256, 128), (320, 160), (384, 192), (512, 256))
 # How long Identify keeps the TV's clock green.
 IDENTIFY_SECONDS = 10
 NAME_MAX = 40
@@ -78,6 +85,28 @@ def option_of(device_id: str, key: str) -> str:
     return value if value in OPTIONS[key] else _pool_default(key)
 
 
+def canvas_of(device_id: str) -> dict | None:
+    """This TV's canvas as {x, y, width, height}, or None for its whole screen."""
+    entry = state.settings.get("displays", {}).get(device_id) or {}
+    canvas = entry.get("canvas")
+    if not isinstance(canvas, dict):
+        return None
+    try:
+        box = {key: int(canvas[key]) for key in ("x", "y", "width", "height")}
+    except (KeyError, TypeError, ValueError):
+        return None
+    return box if _canvas_ok(**box) else None
+
+
+def _canvas_ok(x: int, y: int, width: int, height: int) -> bool:
+    return (
+        CANVAS_MIN <= width <= CANVAS_MAX
+        and CANVAS_MIN <= height <= CANVAS_MAX
+        and 0 <= x <= CANVAS_MAX - width
+        and 0 <= y <= CANVAS_MAX - height
+    )
+
+
 def view_of(device_id: str) -> str:
     """The view this TV is on — kept even while the meet cannot feed it."""
     entry = state.settings.get("displays", {}).get(device_id) or {}
@@ -101,6 +130,7 @@ async def send_view(sockets, device_id: str) -> None:
         "view": view,
         "ready": view_ready(device_id),
         **{key: option_of(device_id, key) for key in OPTIONS},
+        "canvas": canvas_of(device_id),
     }
     for ws in list(sockets):
         await bus.manager.send(ws, "display_view", frame)
@@ -216,6 +246,7 @@ def display_rows() -> list[dict]:
                 "view": view_of(device_id),
                 "ready": view_ready(device_id),
                 **{key: option_of(device_id, key) for key in OPTIONS},
+                "canvas": canvas_of(device_id),
             }
         )
     rows.sort(
@@ -243,6 +274,7 @@ async def route_displays_fragment(request: Request):
         displays=display_rows(),
         views=available_views(),
         VIEWS=VIEWS,
+        canvas_presets=CANVAS_PRESETS,
         unlisted=_unlisted(),
         t=state.settings_strings(state.ui_locale(request)),
     )
@@ -267,6 +299,15 @@ class ViewBody(DisplayRef):
 class OptionBody(DisplayRef):
     key: str
     value: str
+
+
+class CanvasBody(DisplayRef):
+    """A width or height of 0 means the whole screen."""
+
+    x: int = 0
+    y: int = 0
+    width: int = 0
+    height: int = 0
 
 
 def _not_found():
@@ -337,6 +378,42 @@ async def route_display_option(body: OptionBody):
     if body.value not in OPTIONS.get(body.key, ()):
         return JSONResponse({"error": "Not a choice for this."}, status_code=409)
     entry[body.key] = body.value
+    await state.save_settings_async()
+    sockets = state._display_sockets.get(body.device_id)
+    if sockets:
+        await send_view(set(sockets), body.device_id)
+    return {"ok": True}
+
+
+@router.post(
+    "/display_canvas",
+    response_model=ActionResult,
+    dependencies=[Depends(require_login)],
+)
+async def route_display_canvas(body: CanvasBody):
+    """Set the part of a TV's screen the board draws in, or give it the whole
+    screen back. Allowed mid-race, as the view is: it is set while fitting a wall,
+    and a wrong rectangle shows at once on the wall."""
+    entry = state.settings.get("displays", {}).get(body.device_id)
+    if entry is None:
+        return _not_found()
+    if body.width == 0 or body.height == 0:
+        entry.pop("canvas", None)
+    elif _canvas_ok(body.x, body.y, body.width, body.height):
+        entry["canvas"] = {
+            "x": body.x,
+            "y": body.y,
+            "width": body.width,
+            "height": body.height,
+        }
+    else:
+        return JSONResponse(
+            {
+                "error": f"A screen area is {CANVAS_MIN} to {CANVAS_MAX} pixels "
+                "each way, inside the picture."
+            },
+            status_code=409,
+        )
     await state.save_settings_async()
     sockets = state._display_sockets.get(body.device_id)
     if sockets:

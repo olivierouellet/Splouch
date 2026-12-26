@@ -40,7 +40,7 @@
             </div>
             {# The TV's own lane order and results order — each copied from
                Displays → Appearance when the TV first connected — and its event
-               name length, which starts long: short is for a small TV. #}
+               name length, which starts short: long is for a large TV. #}
             {% set option_words = {'lane_direction': t.tvs_lane_order, 'results_sort': t.tvs_sort, 'event_name': t.tvs_event_name} %}
             {% for key, choices in (('lane_direction', (('up', t.tvs_lanes_up), ('down', t.tvs_lanes_down))),
                                     ('results_sort', (('lane', t.disp_by_lane), ('place', t.disp_by_position))),
@@ -70,6 +70,35 @@
             <button type="button" class="btn btn-outline-danger btn-sm" data-hold data-hold-fn="forgetDisplay"
                     data-hold-label="{{ t.hold_forget }}">{{ t.tvs_forget }}</button>
             {% endif %}
+        </div>
+        {# The part of the screen the board draws in, for an LED wall's sending
+           card. A preset fills the size; nothing is sent until the hold. Typing
+           marks the row, so the poll does not put the old numbers back. #}
+        {% set c = d.canvas %}
+        {% set preset = (c.width ~ 'x' ~ c.height) if c else 'full' %}
+        {% set preset_names = canvas_presets | map('join', 'x') | list %}
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-2 small" data-canvas
+             title="{{ t.tvs_canvas_hint }}">
+            <span class="text-body-secondary">{{ t.tvs_canvas }}</span>
+            <select class="form-select form-select-sm" style="width:auto;" aria-label="{{ t.tvs_canvas }}"
+                    onchange="canvasPreset(this)">
+                <option value="full"{% if not c %} selected{% endif %}>{{ t.tvs_canvas_full }}</option>
+                {% for w, h in canvas_presets %}
+                <option value="{{ w }}x{{ h }}"{% if preset == w ~ 'x' ~ h %} selected{% endif %}>{{ w }} × {{ h }}</option>
+                {% endfor %}
+                <option value="custom"{% if c and preset not in preset_names %} selected{% endif %}>{{ t.tvs_canvas_custom }}</option>
+            </select>
+            {# Read as "192 × 96 at 0, 0": width × height, then where it starts. #}
+            {% for key, word, before in (('width', t.tvs_canvas_width, ''), ('height', t.tvs_canvas_height, '×'),
+                                         ('x', t.tvs_canvas_left, t.tvs_canvas_at), ('y', t.tvs_canvas_top, ',')) %}
+            {% if before %}<span class="text-body-secondary">{{ before }}</span>{% endif %}
+            <input type="number" class="form-control form-control-sm" style="width:5.5rem;" min="0" max="7680" step="1"
+                   data-canvas-key="{{ key }}" value="{{ c[key] if c else '' }}" placeholder="{{ word }}"
+                   aria-label="{{ word }}" title="{{ word }}"{% if not c %} disabled{% endif %}
+                   oninput="canvasEdited(this)">
+            {% endfor %}
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-hold data-hold-fn="canvasDisplay"
+                    data-hold-label="{{ t.hold_apply }}">{{ t.tvs_canvas_apply }}</button>
         </div>
     </div>
     {% endfor %}

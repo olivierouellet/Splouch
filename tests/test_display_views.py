@@ -92,6 +92,7 @@ def test_a_new_tv_starts_live(server):
             "lane_direction": "up",
             "results_sort": "lane",
             "event_name": "short",
+            "canvas": None,
         },
     }
 
@@ -273,6 +274,7 @@ def test_the_settings_list_offers_only_what_the_meet_feeds(server, monkeypatch):
             displays=displays.display_rows(),
             views=displays.available_views(),
             VIEWS=displays.VIEWS,
+            canvas_presets=displays.CANVAS_PRESETS,
             unlisted=0,
             t=state.settings_strings("en"),
         )
@@ -361,6 +363,7 @@ def test_next_heat_is_not_offered_without_a_meet_but_stays_selected(
             displays=displays.display_rows(),
             views=displays.available_views(),
             VIEWS=displays.VIEWS,
+            canvas_presets=displays.CANVAS_PRESETS,
             unlisted=0,
             t=state.settings_strings("en"),
         )

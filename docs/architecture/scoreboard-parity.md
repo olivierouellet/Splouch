@@ -226,6 +226,12 @@ a small screen the long name comes out small; Displays → TVs → *Long name* s
 large one to `event_name`, sent as `display_view` → `event_name`. Only Qt has it — `/live` has no
 TV entry to hold the choice — so `/live` is **intentionally** long only.
 
+LED walls are Qt only, and **intentionally** so. Displays → TVs → *Screen area* draws the
+board in one rectangle of the TV's picture (`display_view` → `canvas`), the rectangle an
+HDMI sending card shows on the wall, and every size is taken from that rectangle instead of
+the window. A Pi on the card is simpler than a browser in kiosk mode, so `/live` always
+draws the whole page.
+
 | Padding | `/live` | Qt board | Status |
 | --- | --- | --- | --- |
 | name cell | `0 2vw` | 2% of row width, left and right | match |
