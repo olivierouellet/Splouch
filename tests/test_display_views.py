@@ -481,12 +481,12 @@ def test_the_app_switches_and_ignores_the_live_board(qt_app, monkeypatch):
 def test_last_lane_on_top(board):
     board.set_lane_direction("down")
     layout = board.content.layout()
-    on_screen = [layout.itemAt(i).widget() for i in range(1, layout.count())]
+    on_screen = [layout.itemAt(i).widget() for i in range(layout.count())]
     assert [row.lane for row in on_screen] == [6, 5, 4, 3, 2, 1]
     board.apply_update({"lane_name6": "Roy"})
     assert board.rows[5].name_label.text() == "Roy", "a lane keeps its own row"
     board.set_lane_direction("up")
-    on_screen = [layout.itemAt(i).widget() for i in range(1, layout.count())]
+    on_screen = [layout.itemAt(i).widget() for i in range(layout.count())]
     assert [row.lane for row in on_screen] == [1, 2, 3, 4, 5, 6]
 
 

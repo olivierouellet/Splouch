@@ -141,8 +141,8 @@ def test_the_wrappers_still_default_to_the_meets_language(monkeypatch):
     import state
 
     monkeypatch.setitem(state.settings, "locale", "fr")
-    monkeypatch.setitem(state.settings, "label_style", "long")
-    assert state.load_locale() == i18n.labels_for("fr", "long")
+    assert state.load_locale() == i18n.labels_for("fr", "short")
+    assert state.load_locale(style="long") == i18n.labels_for("fr", "long")
     assert state.i18n_bundle()["lang"] == "fr"
     assert state.load_event_translations() == i18n.event_translations("fr")
 

@@ -225,89 +225,29 @@ def test_no_cell_paints_outside_its_column(board, qt_app):
     )
 
 
-def test_headers_shrink_to_fit_too(board, qt_app):
-    """Translated headers are long — `COULOIR` in a lane column six units wide."""
-    board.header_row.cells["lane"].setText("COULOIR")
-    board.header_row.cells["place"].setText("CLASSEMENT")
+# ── No column titles ───────────────────────────────────────────────────────────
+
+
+def test_the_lanes_take_the_whole_board(board, qt_app):
+    """There is no title row: the lanes share everything under the header bar, in
+    rows of one height, whatever the server's old `show_*_header` keys say."""
     qt_app.processEvents()
-    for key in ("lane", "place"):
-        label = board.header_row.cells[key]
-        needed = QFontMetrics(label.font()).horizontalAdvance(label.displayed_text())
-        assert needed <= label.width(), f"{key} header overflows its column"
+    heights = {row.height() for row in board.rows}
+    assert max(heights) - min(heights) <= 1, f"uneven lanes: {sorted(heights)}"
+    assert sum(row.height() for row in board.rows) == board.content.height()
+    assert board.rows_top_down()[0].y() == 0, "something sits above the first lane"
 
 
-# ── Column titles line up with the data ────────────────────────────────────────
-
-
-def _column_lefts(board):
-    row = board.rows[0]
-    cells = board.header_row.cells
-    return [
-        (cells[k].x(), w.x())
-        for k, w in (
-            ("lane", row.lane_label),
-            ("name", row.name_cell),
-            ("club", row.club_label),
-            ("time", row.time_label),
-            ("delta", row.delta_label),
-            ("place", row.place_label),
-        )
-    ]
-
-
-def test_hiding_a_column_title_does_not_move_the_column(qt_app):
-    """The browser uses `visibility: hidden` here — the width stays put.
-
-    Hiding the widget instead takes it out of the layout and Qt hands its stretch to
-    the neighbours, so every title after it slides left and stops naming the column
-    underneath. `show_lane_header` and `show_time_header` have no column flag at all,
-    so their columns always remain and the misalignment is guaranteed.
-    """
-    plain = BoardWindow(Config({"num_lanes": 6}))
-    plain.resize(1920, 1080)
-    plain.show()
-    qt_app.processEvents()
-    expected = _column_lefts(plain)
-
-    hidden = BoardWindow(
-        Config({"num_lanes": 6, "show_lane_header": False, "show_time_header": False})
-    )
-    hidden.resize(1920, 1080)
-    hidden.show()
-    qt_app.processEvents()
-    try:
-        assert _column_lefts(hidden) == expected, "the column titles drifted"
-        assert hidden.header_row.cells["lane"].text() == "", "title should be blank"
-        assert hidden.header_row.cells["lane"].isVisibleTo(hidden), (
-            "blanked, not removed — the column below it is still there"
-        )
-    finally:
-        plain.close()
-        hidden.close()
-
-
-def test_hiding_a_whole_column_does_remove_its_title(qt_app):
-    """`display: none` is the other case: the width goes with the column."""
+def test_hiding_a_whole_column_still_removes_it(qt_app):
+    """`display: none`: the width goes with the column."""
     window = BoardWindow(Config({"num_lanes": 6, "show_club": False}))
     window.resize(1920, 1080)
     window.show()
     qt_app.processEvents()
     try:
-        assert not window.header_row.cells["club"].isVisibleTo(window)
         assert not window.rows[0].club_label.isVisibleTo(window)
     finally:
         window.close()
-
-
-def test_the_time_title_blanks_while_the_column_is_shut(board, qt_app):
-    """`collapse_cols()` clears it outright with `_tc.innerHTML = ''`."""
-    board.set_columns_visible(False, animate=False)
-    qt_app.processEvents()
-    assert board.header_row.cells["time"].text() == ""
-
-    board.set_columns_visible(True, animate=False)
-    qt_app.processEvents()
-    assert board.header_row.cells["time"].text() == board.cfg.labels["time"]
 
 
 # ── Header bar geometry ────────────────────────────────────────────────────────
@@ -748,7 +688,6 @@ def _sizes(board):
         "time": row.time_label.font().pixelSize(),
         "ev_word": board.event_cell.label.font().pixelSize(),
         "ev_num": board.event_cell.value.font().pixelSize(),
-        "hdr_lane": board.header_row.cells["lane"].font().pixelSize(),
     }
 
 

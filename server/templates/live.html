@@ -169,7 +169,7 @@ var VALID_FIELDS = new Set([
 /* ── EVENT / HEAT: one size for the pair ──────────────────────────────────────
    `--header-num-size` is a ceiling, not an answer. The kiosk pins these cells to
    10% of the bar each, and `EVENT 12` at the full size does not fit that — nor
-   does `ÉPREUVE`, which is what `label_style: long` gives in French. CSS cannot
+   does a longer custom word for either, which a locale file may hold. CSS cannot
    shrink text to fit, so the ratio is measured here, exactly as `fitNameFontSize`
    does for a swimmer's name.
 
@@ -456,7 +456,6 @@ function expand_cols() {
     _pc.style.width = '6vw';  _pc.style.maxWidth = '6vw';
     _tc.style.width = '17vw'; _tc.style.maxWidth = '17vw';
     _dc.style.width = '15vw'; _dc.style.maxWidth = '15vw';
-    _tc.innerHTML = labels.time;
 }
 
 function collapse_cols() {
@@ -464,7 +463,6 @@ function collapse_cols() {
     _pc.style.width = '0'; _pc.style.maxWidth = '0';
     _tc.style.width = '0'; _tc.style.maxWidth = '0';
     _dc.style.width = '0'; _dc.style.maxWidth = '0';
-    _tc.innerHTML = '';
     void _pc.offsetWidth;
     _pc.classList.add("timing-anim"); _tc.classList.add("timing-anim"); _dc.classList.add("timing-anim");
 }
@@ -514,7 +512,6 @@ function mode_to_intro() {
     _pc.style.width = '0'; _pc.style.maxWidth = '0';
     _tc.style.width = '0'; _tc.style.maxWidth = '0';
     _dc.style.width = '0'; _dc.style.maxWidth = '0';
-    _tc.innerHTML = '';
     void _pc.offsetWidth;
     _pc.classList.add("timing-anim"); _tc.classList.add("timing-anim"); _dc.classList.add("timing-anim");
 }
@@ -576,15 +573,20 @@ function mode_to_results() {
     <!-- Scoreboard table -->
     <div class="timing-content" id="scoreboard">
         <div id="timing-bg" aria-hidden="true"></div>
-        <table id="timing-board" class="timing-table{% if not show_lane_header %} hide-lane-header{% endif %}{% if not show_name_header %} hide-name-header{% endif %}{% if not show_club_header %} hide-club-header{% endif %}{% if not show_time_header %} hide-time-header{% endif %}{% if not show_delta_header or show_laps %} hide-delta-header{% endif %}{% if not show_position_header %} hide-position-header{% endif %}{% if not show_name %} hide-name{% endif %}{% if not show_club %} hide-club{% endif %}{% if not show_delta %} hide-delta{% endif %}{% if not show_position %} hide-position{% endif %}">
+        <table id="timing-board" class="timing-table no-titles{% if not show_name %} hide-name{% endif %}{% if not show_club %} hide-club{% endif %}{% if not show_delta %} hide-delta{% endif %}{% if not show_position %} hide-position{% endif %}">
+            {# No column titles on the board: a lane, a name and a time explain
+               themselves. The row stays, empty and collapsed to no height, because
+               under `table-layout: fixed` it is the row that sets the column widths,
+               and `expand_cols` / `collapse_cols` open the timing columns by resizing
+               these cells. The Qt board has no such row (scoreboard-parity.md). #}
             <thead>
                 <tr class="timing-header">
-                    <th class="lane-column" style="text-align:center;">{{ labels.lane }}</th>
-                    <th id="name-column" style="text-align:left;">{{ labels.name }}</th>
-                    <th class="club-column" style="text-align:left;">{{ labels.club }}</th>
-                    <th id="time-column" class="time-column timing-anim" style="text-align:center;">{{ labels.time }}</th>
-                    <th id="delta-column" class="delta-column timing-anim" style="text-align:center;">{{ labels.delta }}</th>
-                    <th id="place-column" class="place-column timing-anim" style="text-align:center;">{{ labels.place }}</th>
+                    <th class="lane-column"></th>
+                    <th id="name-column"></th>
+                    <th class="club-column"></th>
+                    <th id="time-column" class="time-column timing-anim"></th>
+                    <th id="delta-column" class="delta-column timing-anim"></th>
+                    <th id="place-column" class="place-column timing-anim"></th>
                 </tr>
             </thead>
             <tbody>

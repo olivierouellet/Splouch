@@ -175,10 +175,6 @@ _LANE_SUFFIX = re.compile(r"(\d+)$")
 _FONT_MAIN = 0.52
 _FONT_ALT = 0.7 * _FONT_MAIN  # `.name-sub` is `0.7em` of the row's own text
 
-# Column titles are 3vh against the rows' 5vh — 60% of the row text. The header row
-# is half a lane row (stretch 1 against 2), so 62% of its own height lands there.
-_FONT_HEADER = 0.62
-
 # How the name cell splits between the swimmer and the relay line under it: 5vh of
 # name over 3.5vh of sub-name, the browser's own proportion.
 _NAME_STRETCH, _ALT_STRETCH = 50, 35
@@ -953,133 +949,6 @@ class HeaderCell(QWidget):
         )
 
 
-class HeaderRow(QFrame):
-    """Column titles. Each title is independently hideable (``show_*_header``)."""
-
-    def __init__(self, cfg: Config, parent=None):
-        super().__init__(parent)
-        self.cfg = cfg
-        # False while the timing columns are shut, as `collapse_cols()` blanks the
-        # time title with `_tc.innerHTML = ''`.
-        self._time_title_shown = True
-        self.setAutoFillBackground(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
-
-        row = QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(0)
-
-        # The delta title is centred over right-aligned values. That is the
-        # browser's own inconsistency (`.td_delta` is right, the `th` is centre) and
-        # it is kept, so the two boards read identically.
-        self.cells = {}
-        spec = (
-            ("lane", _W_LANE, Qt.AlignmentFlag.AlignCenter),
-            (
-                "name",
-                _W_NAME,
-                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            ),
-            (
-                "club",
-                _W_CLUB,
-                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            ),
-            ("time", _W_TIME, Qt.AlignmentFlag.AlignCenter),
-            ("delta", _W_DELTA, Qt.AlignmentFlag.AlignCenter),
-            ("place", _W_PLACE, Qt.AlignmentFlag.AlignCenter),
-        )
-        for key, weight, align in spec:
-            label = FitLabel()
-            label.setAlignment(align)
-            label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
-            label.setMinimumSize(0, 0)
-            row.addWidget(label, weight)
-            self.cells[key] = label
-        self.setMinimumSize(0, 0)
-
-        self.apply_theme()
-
-    def apply_theme(self):
-        cfg = self.cfg
-        self.setStyleSheet(f"background-color: {cfg.color('th_bg')};")
-        for label in self.cells.values():
-            label.setStyleSheet(
-                f"color: {cfg.color('th_text')}; background: transparent;"
-            )
-            label.setFont(QFont(cfg.family))
-        # `#time-column` shares a CSS rule with `.td_time`, so the time title is the
-        # only column heading that is not `th_text` — it takes the time colour and
-        # the timing font, sitting directly above the values it names.
-        self.cells["time"].setStyleSheet(
-            f"color: {cfg.color('time')}; background: transparent;"
-        )
-        self.cells["time"].setFont(QFont(cfg.timing_family))
-
-        # A column can be gone, or merely its title. The browser draws the first with
-        # `display: none` — the width goes with it — and the second with
-        # `visibility: hidden`, which keeps the space. Hiding the widget for the
-        # second case takes it out of the layout and hands its stretch to the
-        # neighbours, so the titles stop lining up with the data underneath; blank
-        # the text instead. `lane` and `time` have no column flag at all, so their
-        # columns always stay.
-        shown = {
-            "lane": True,
-            "name": cfg.show_name,
-            "club": cfg.show_club,
-            "time": True,
-            "delta": cfg.show_delta,
-            "place": cfg.show_position,
-        }
-        # The delta title goes with the lap count: for most of a heat that column
-        # holds lengths, not a time difference, and a `DELTA` over a column of small
-        # integers reads as a claim about them. The column itself stays — only its
-        # title is dropped, the same `visibility: hidden` the browser applies, so
-        # nothing below it shifts. It stays dropped through the results too: a title
-        # that appeared at the finish would be the moving header `L-23` refuses.
-        titled = {
-            "lane": cfg.show_lane_header,
-            "name": cfg.show_name_header,
-            "club": cfg.show_club_header,
-            "time": cfg.show_time_header,
-            "delta": cfg.show_delta_header and not cfg.show_laps,
-            "place": cfg.show_position_header,
-        }
-        for key, label in self.cells.items():
-            label.setVisible(shown[key])
-            label.setText(cfg.labels.get(key, key.upper()) if titled[key] else "")
-        self._refresh_time_title()
-
-    def set_time_title(self, shown: bool):
-        """Blank the time title while the column is shut, as `collapse_cols()` does."""
-        self._time_title_shown = shown
-        self._refresh_time_title()
-
-    def _refresh_time_title(self):
-        cfg = self.cfg
-        wanted = self._time_title_shown and cfg.show_time_header
-        self.cells["time"].setText(cfg.labels.get("time", "TIME") if wanted else "")
-
-    def animated_cells(self):
-        """(widget, weight) for the columns that slide in at race start."""
-        return (
-            (self.cells["time"], _W_TIME),
-            (self.cells["delta"], _W_DELTA),
-            (self.cells["place"], _W_PLACE),
-        )
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        _pad_columns(self.width(), self.cells["name"], self.cells["club"])
-        self.set_row_height(self.height())
-
-    def set_row_height(self, height: int):
-        # `_FONT_HEADER`, not `_FONT_MAIN`: column titles are 3vh against the rows'
-        # 5vh, and this row is half a lane row's height.
-        for label in self.cells.values():
-            label.set_max_px(max(8, int(height * _FONT_HEADER)))
-
-
 class BoardWindow(QWidget):
     """Top-level display: title/event/heat/chrono bar above the lane rows.
 
@@ -1193,23 +1062,21 @@ class BoardWindow(QWidget):
         self._tick_wall_clock()
 
         # ── Board ──────────────────────────────────────────────────────────────
-        # The column titles and lane rows live in one `content` widget so the heat
-        # transition can fade the whole table as a unit while the header bar and
-        # background stay put — the same split the browser has between `#scoreboard`
-        # and the `.timing-content` table it fades.
+        # The lane rows live in one `content` widget so the heat transition can fade
+        # the whole table as a unit while the header bar and background stay put —
+        # the same split the browser has between `#scoreboard` and the
+        # `.timing-content` table it fades. There are no column titles: a lane, a
+        # name and a time explain themselves, and the row they took is lane height.
         self.content = QWidget()
         content = QVBoxLayout(self.content)
         content.setContentsMargins(0, 0, 0, 0)
         content.setSpacing(0)
 
-        self.header_row = HeaderRow(cfg)
-        content.addWidget(self.header_row, 1)
-
         self.rows = []
         for lane in range(1, cfg.num_lanes + 1):
             row = LaneRow(lane, cfg)
             self.rows.append(row)
-            content.addWidget(row, 2)
+            content.addWidget(row, 1)
         # 'up' is the first lane at the top. Each TV's own, from Settings →
         # Displays → TVs — see set_lane_direction, which re-stacks the rows here.
         self.lane_direction = "up"
@@ -1358,7 +1225,6 @@ class BoardWindow(QWidget):
             f"color: {cfg.color('th_text')}; background: transparent;"
         )
         _restyle(self.status_detail, QFont(cfg.family))
-        self.header_row.apply_theme()
         for row in self.rows:
             row.apply_theme()
         if hasattr(self, "menu"):
@@ -1655,7 +1521,6 @@ class BoardWindow(QWidget):
         recreating the window; everything else is a restyle in place.
         """
         self.cfg = cfg
-        self.header_row.cfg = cfg
         for row in self.rows:
             row.cfg = cfg
         self.schedule.cfg = cfg
@@ -1960,8 +1825,8 @@ class BoardWindow(QWidget):
     # ── Column reveal ──────────────────────────────────────────────────────────
 
     def _animated_cells(self):
-        for container in [self.header_row, *self.rows]:
-            yield from container.animated_cells()
+        for row in self.rows:
+            yield from row.animated_cells()
 
     def _apply_col_fraction(self, fraction):
         """Squeeze the timing columns to *fraction* of their natural width.
@@ -1986,9 +1851,6 @@ class BoardWindow(QWidget):
         so repeated ``columns_state`` frames cannot make the board stutter.
         """
         target = 1.0 if visible else 0.0
-        # `collapse_cols()` blanks the time title outright and `expand_cols()` puts
-        # it back; the browser does not animate the text, only the width.
-        self.header_row.set_time_title(visible)
         self._col_anim.stop()
         if not animate or self._col_fraction == target:
             self._apply_col_fraction(target)
@@ -2218,7 +2080,7 @@ class BoardWindow(QWidget):
         for row in self.rows:
             layout.removeWidget(row)
         for row in reversed(self.rows) if direction == "down" else self.rows:
-            layout.addWidget(row, 2)
+            layout.addWidget(row, 1)
         self.schedule.set_lane_direction(direction)
 
     def rows_top_down(self) -> list:

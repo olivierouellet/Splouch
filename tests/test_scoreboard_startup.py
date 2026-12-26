@@ -164,8 +164,11 @@ def test_every_theme_colour_reaches_a_widget(qt_app, settle_podium):
         # beside them. `header_value` is the numbers those words name.
         "header_label": w.event_cell.label.styleSheet() + w.wall_clock.styleSheet(),
         "header_value": w.event_cell.value.styleSheet(),
-        "th_bg": w.header_row.styleSheet(),
-        "th_text": w.header_row.cells["lane"].styleSheet(),
+        # `th_text` is the board's quiet text since the column titles went: the
+        # waiting message and the status detail under it. `th_bg` has nothing left
+        # to colour on the TV; it was the title row's band, which only the phones
+        # still draw, from their own palettes (docs/app.md `T-01`).
+        "th_text": w.waiting.styleSheet() + w.status_detail.styleSheet(),
         # rows[0] is lane 1 but holds place 1, so the podium tint overrides its
         # base colour — use un-placed lanes to check the row stripes.
         "row_odd": w.rows[2].styleSheet(),  # lane 3
@@ -223,25 +226,6 @@ def test_the_digit_font_reaches_the_lane_numbers_and_places(qt_app):
     )
     assert w.rows[0].lane_label.font().family() == "DSEG7 Classic"
     assert w.rows[0].place_label.font().family() == "DSEG7 Classic"
-
-
-def test_the_time_column_title_follows_the_times_it_names(qt_app):
-    """`#time-column` shares a CSS rule with `.td_time` — time colour, timing font.
-
-    It is the one column heading that is not `th_text`.
-    """
-    w = _themed_board(
-        qt_app,
-        colors={"time": "#ff8800", "th_text": "#123456"},
-        fonts={"family": "Roboto Mono", "timing": "Share Tech Mono"},
-    )
-    time_title = w.header_row.cells["time"]
-    assert "#ff8800" in time_title.styleSheet().lower()
-    assert time_title.font().family() == "Share Tech Mono"
-    # Every other title stays on th_text in the main family.
-    assert "#123456" in w.header_row.cells["lane"].styleSheet().lower()
-    assert w.header_row.cells["lane"].font().family() == "Roboto Mono"
-    w.close()
 
 
 def test_a_config_reload_does_not_shrink_the_waiting_message(qt_app):

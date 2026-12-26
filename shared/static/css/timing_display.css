@@ -398,16 +398,19 @@ table.timing-table tbody td:first-child,
 
 /* ── Display toggles ─────────────────────────────────────────────────────── */
 
-/* A hidden column title keeps its cell and loses only its word. The grey behind
-   the titles is the row's (`.timing-header`), and a browser paints a row's
-   background inside each cell — so `visibility: hidden` took the grey with it and
-   left a black hole in the band, which is what `show_laps` always does to Δ. */
-.timing-table.hide-lane-header .lane-column,
-.timing-table.hide-name-header #name-column,
-.timing-table.hide-club-header .club-column,
-.timing-table.hide-time-header #time-column,
-.timing-table.hide-delta-header #delta-column,
-.timing-table.hide-position-header #place-column {
+/* The board on the TV (`/live`) has no column titles. Its title row is kept only
+   because it sets the column widths the timing columns animate: `collapse` takes
+   the row out of the height while its cells still size the columns. */
+.timing-table.no-titles .timing-header {
+    visibility: collapse;
+}
+
+/* The phones' title row: the delta title goes while the column holds lap counts,
+   since a `DELTA` over a column of small integers reads as a claim about them. The
+   cell keeps its place and its grey, losing only its word: a browser paints a row's
+   background inside each cell, so `visibility: hidden` would leave a hole in the
+   band. */
+.timing-table.hide-delta-header #delta-column {
     color: transparent;
 }
 

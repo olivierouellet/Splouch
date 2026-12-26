@@ -295,7 +295,7 @@ Assigning a bare `QFont` to it in `apply_theme` is the bug.
 
 ### Sizing is per-row, never from the window
 
-Each `LaneRow` and `HeaderRow` scales its own fonts from its **own** `resizeEvent`.
+Each `LaneRow` scales its own fonts from its **own** `resizeEvent`.
 Reading a child's height from the window's `resizeEvent` returns the geometry from
 *before* the layout ran: it reported 480px for rows that ended up 161px tall, so
 every cell came out about three times too large.
@@ -738,14 +738,13 @@ solves for *width*, so a ceiling taken from the whole row would size the team na
 to roughly twice its own cell and clip it top and bottom.
 
 The header bar sizes its text off its own height: 15% for the small EVENT/HEAT word,
-50% for the event name, 57% for the numbers and both clocks. The column titles use
-`_FONT_HEADER = 0.62` of the header row, which is half a lane row — landing at the
-browser's 3vh against the rows' 5vh.
+50% for the event name, 57% for the numbers and both clocks. There are no column
+titles: the lanes share everything under the header bar.
 
 | ceiling | 6 lanes | 8 lanes | 10 lanes |
 | --- | --- | --- | --- |
-| **1080p** | 83px | 63px | 52px |
-| **4K** | 170px | 130px | 105px |
+| **1080p** | 83px | 62px | 50px |
+| **4K** | 167px | 125px | 100px |
 
 **The floor.** `FitLabel(min_px=10)` in `widgets.py`. Below 10px the search stops
 and the text clips instead of shrinking further. In practice it is unreachable —
@@ -755,8 +754,8 @@ string gets near it.
 What a row actually renders at, 8 lanes:
 
 ```text
-1080p  →  short 63px · typical 44px · long 27px · 90-char 13px
-4K     →  short 130px · typical 91px · long 56px · 90-char 27px
+1080p  →  short 62px · typical 44px · long 27px · 90-char 13px
+4K     →  short 125px · typical 91px · long 56px · 90-char 27px
 ```
 
 ### Open question: the spread

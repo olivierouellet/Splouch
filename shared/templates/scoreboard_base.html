@@ -985,7 +985,7 @@ function init() {
     </div>
 
     <div class="timing-content" id="scoreboard">
-        <table id="timing-board" aria-hidden="true" class="timing-table{% if not show_lane_header %} hide-lane-header{% endif %}{% if not show_name_header %} hide-name-header{% endif %}{% if not show_club_header %} hide-club-header{% endif %}{% if not show_time_header %} hide-time-header{% endif %}{% if not show_delta_header or show_laps %} hide-delta-header{% endif %}{% if not show_position_header %} hide-position-header{% endif %}{% if not show_name %} hide-name{% endif %}{% if not show_club %} hide-club{% endif %}{% if not show_delta %} hide-delta{% endif %}{% if not show_position %} hide-position{% endif %}">
+        <table id="timing-board" aria-hidden="true" class="timing-table{% if show_laps %} hide-delta-header{% endif %}{% if not show_name %} hide-name{% endif %}{% if not show_club %} hide-club{% endif %}{% if not show_delta %} hide-delta{% endif %}{% if not show_position %} hide-position{% endif %}">
             <thead>
                 <tr class="timing-header">
                     <th class="lane-column" style="text-align:center;">{{ labels.lane or 'Lane' }}</th>

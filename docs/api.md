@@ -542,7 +542,9 @@ This `settings` block is the meet's display config — the same values a native
 attendee needs to render the board (lane count, visible columns, theme, labels).
 
 `label_style` and `console` are additive: a client that ignores either behaves
-exactly as before it existed. `ticket` is required: a register without a valid one is
+exactly as before it existed. The six `show_*_header` flags are always `true`: the Pi
+no longer has a setting for them (its own TV boards have no column titles), and they
+stay in the block so a client that reads them keeps its title row. `ticket` is required: a register without a valid one is
 refused with `reassign: true`. `organizer_location` is where the organizer says it is
 based (the Pi's Cloud tab), or `null`; the cloud records it beside its administrator's
 entry and never acts on it on its own. `session_dates` (every LENEX session day) and
@@ -1182,6 +1184,14 @@ can tell the console has stopped talking to it. Faces, both palettes: `family`
   sharing a helper, and they had drifted: the cloud offered relay *team* names and
   the Pi did not, so the same query answered differently depending on which server
   an app was pointed at.
+
+- **Pinned since v2, the version stands**: the six `settings.show_*_header` flags
+  (§5.4), on the relay and on the Pi's `GET /config`, are always `true`. The Pi's
+  Settings no longer offers them, because its TV boards dropped their column titles.
+  The keys stay, so a client that reads them keeps its title row, which is what a
+  meet on the defaults always showed. (The kiosk's `label_style` setting went at the
+  same time: the TV board is short only. It was never on the wire, so nothing here
+  changes for it.)
 
 - **Stated since v2, nothing on the wire changed**: the Pi's `GET /schedule.json`
   and `GET /search_suggestions?q=` — the Pi's start list was HTML-only, against

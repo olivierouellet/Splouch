@@ -14,25 +14,6 @@
                         </div>
                         <hr>
                         <div class="mb-3">
-                            <label for="label_style" class="form-label">{{ t.disp_label_style }}</label>
-                            <select id="label_style" name="label_style" class="form-select form-select-sm" style="max-width:220px;">
-                                <option value="long"  {% if label_style == 'long'  %}selected{% endif %}>{{ t.disp_label_long }}</option>
-                                <option value="short" {% if label_style == 'short' %}selected{% endif %}>{{ t.disp_label_short }}</option>
-                            </select>
-                        </div>
-                        <hr>
-                        <div class="mb-3">
-                            <div class="panel-eyebrow">{{ t.disp_column_titles }}</div>
-                            <div class="row row-cols-2 row-cols-sm-3 g-1">
-                                <div class="col"><div class="form-check"><input class="form-check-input" type="checkbox" id="cb_lane_h"  name="show_lane_header"     value="1" {% if show_lane_header %}checked{% endif %}><label class="form-check-label" for="cb_lane_h">{{ t.lbl_lane }}</label></div></div>
-                                <div class="col"><div class="form-check"><input class="form-check-input" type="checkbox" id="cb_name_h"  name="show_name_header"     value="1" {% if show_name_header %}checked{% endif %}><label class="form-check-label" for="cb_name_h">{{ t.lbl_name }}</label></div></div>
-                                <div class="col"><div class="form-check"><input class="form-check-input" type="checkbox" id="cb_club_h"  name="show_club_header"     value="1" {% if show_club_header %}checked{% endif %}><label class="form-check-label" for="cb_club_h">{{ t.lbl_club }}</label></div></div>
-                                <div class="col"><div class="form-check"><input class="form-check-input" type="checkbox" id="cb_time_h"  name="show_time_header"     value="1" {% if show_time_header %}checked{% endif %}><label class="form-check-label" for="cb_time_h">{{ t.lbl_time }}</label></div></div>
-                                <div class="col"><div class="form-check"><input class="form-check-input" type="checkbox" id="cb_delta_h" name="show_delta_header"    value="1" {% if show_delta_header %}checked{% endif %}><label class="form-check-label" for="cb_delta_h">{{ t.lbl_diff }}</label></div></div>
-                                <div class="col"><div class="form-check"><input class="form-check-input" type="checkbox" id="cb_pos_h"   name="show_position_header" value="1" {% if show_position_header %}checked{% endif %}><label class="form-check-label" for="cb_pos_h">{{ t.lbl_position }}</label></div></div>
-                            </div>
-                        </div>
-                        <div class="mb-3">
                             <div class="panel-eyebrow">{{ t.disp_columns_shown }}</div>
                             <div class="row row-cols-2 row-cols-sm-3 g-1">
                                 <div class="col"><div class="form-check"><input class="form-check-input" type="checkbox" id="cb_name"  name="show_name"     value="1" {% if show_name %}checked{% endif %}><label class="form-check-label" for="cb_name">{{ t.lbl_name }}</label></div></div>
