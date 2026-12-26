@@ -103,7 +103,7 @@ def test_a_new_tv_is_remembered(server):
             "view": "live",
             "lane_direction": "up",
             "results_sort": "lane",
-            "event_name": "long",
+            "event_name": "short",
         }
     }
     assert server == [1]

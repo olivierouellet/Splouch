@@ -35,7 +35,7 @@ OPTIONS = {
     "lane_direction": ("up", "down"),
     "results_sort": ("lane", "place"),
     # The header's event name: long, or the Schedule's short words for a small TV
-    # where the long one comes out small. No pool setting: every TV starts long.
+    # where the long one comes out small. No pool setting: every TV starts short.
     "event_name": ("long", "short"),
 }
 # How long Identify keeps the TV's clock green.
@@ -64,9 +64,9 @@ def available_views() -> list[str]:
 
 def _pool_default(key: str) -> str:
     """The pool's value for an option, from Displays → Appearance. The event name
-    has none there: a TV starts long until someone sets it short."""
+    has none there: a TV starts short until someone sets it long."""
     if key == "event_name":
-        return OPTIONS[key][0]
+        return "short"
     source = "board_lane_direction" if key == "lane_direction" else key
     value = state.settings.get(source, OPTIONS[key][0])
     return value if value in OPTIONS[key] else OPTIONS[key][0]

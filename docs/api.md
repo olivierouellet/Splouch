@@ -196,8 +196,8 @@ TV's own. A new TV copies them from the pool's (Displays → Appearance:
 `board_lane_direction`, `results_sort`) when it first registers; later changes to
 the pool's move no TV. By place, first place is the top row whichever way the
 lanes run. `event_name` is the TV's too, and has no pool setting: every TV starts
-`long`, and `short` shows `event_name_short` in the header, for a small TV where the
-long name comes out small.
+`short`, which shows `event_name_short` in the header, and `long` shows `event_name`,
+for a large TV with room for it.
 
 **`identify`** is sent by `POST /display_identify` to the sockets of one
 `device_id`. The display runs its own timer for `seconds`, so it goes back to normal
@@ -1190,8 +1190,8 @@ can tell the console has stopped talking to it. Faces, both palettes: `family`
 
 - **Added since v2, additive**: `event_name_short` beside `event_name` (§5.1), in
   `update_scoreboard`, `next_heats` (§5.3) and the results body, and `event_name` in
-  `display_view` (§3), set per TV under Displays → TVs. A client that ignores both
-  shows the long name, as before.
+  `display_view` (§3), set per TV under Displays → TVs, `short` unless set otherwise.
+  A client that ignores both shows the long name, as before.
 
 - **Pinned since v2, the version stands**: the six `settings.show_*_header` flags
   (§5.4), on the relay and on the Pi's `GET /config`, are always `true`. The Pi's

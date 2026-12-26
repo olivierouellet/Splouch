@@ -91,7 +91,7 @@ def test_a_new_tv_starts_live(server):
             "ready": True,
             "lane_direction": "up",
             "results_sort": "lane",
-            "event_name": "long",
+            "event_name": "short",
         },
     }
 
@@ -175,15 +175,15 @@ def test_an_option_change_reaches_the_tv(server):
     assert ws.sent[0]["data"]["lane_direction"] == "down"
 
 
-def test_a_tv_can_take_short_event_names(server):
-    """A small TV's long event name comes out small: short is one hold away. Every
-    TV starts long whatever the pool's other choices are."""
+def test_a_tv_starts_on_short_event_names(server):
+    """A small TV's long event name comes out small, so every TV starts short
+    whatever the pool's other choices are; a large one is one hold from long."""
     ws = _connect()
-    assert state.settings["displays"][ID_A]["event_name"] == "long"
-    ws.sent.clear()
-    assert _set_option("event_name", "short") == {"ok": True}
     assert state.settings["displays"][ID_A]["event_name"] == "short"
-    assert ws.sent[0]["data"]["event_name"] == "short"
+    ws.sent.clear()
+    assert _set_option("event_name", "long") == {"ok": True}
+    assert state.settings["displays"][ID_A]["event_name"] == "long"
+    assert ws.sent[0]["data"]["event_name"] == "long"
 
 
 @pytest.mark.parametrize(
@@ -520,6 +520,8 @@ def test_a_ranking_still_starts_at_the_top(board):
 def test_a_tv_set_to_short_names_shows_the_short_one(board):
     """The header follows the TV's setting, at once and on every later heat; a
     server too old to send the short name leaves the long one up."""
+    assert board.event_name_style == "short", "a TV starts short"
+    board.set_event_name_style("long")
     board.apply_update(
         {
             "current_event": "12",
@@ -546,7 +548,7 @@ def test_a_blank_header_stays_blank_when_the_style_changes(board):
         {"event_name": "200 m Freestyle", "event_name_short": "200 Free"}
     )
     board.set_header_mode(False)
-    board.set_event_name_style("short")
+    board.set_event_name_style("long")
     assert board.name_label.text() == ""
 
 
@@ -564,8 +566,9 @@ def test_the_app_takes_the_tvs_own_order(qt_app, monkeypatch):
         assert app.window.rows[3].name_label.text() == "Roy"
         app._on_frame("display_view", {**frame, "results_sort": "place"})
         assert app.window.rows_top_down()[0].name_label.text() == "Roy", "re-ranked"
-        app._on_frame("display_view", {**frame, "event_name": "short"})
-        assert app.window.event_name_style == "short"
+        assert app.window.event_name_style == "short", "a frame without it: short"
+        app._on_frame("display_view", {**frame, "event_name": "long"})
+        assert app.window.event_name_style == "long"
     finally:
         app.link.stop()
         app._stop_results_link()

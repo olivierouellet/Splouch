@@ -476,7 +476,7 @@ class ScoreboardApp:
         """The server's word on this TV: its view, lane order, results order and
         event name length."""
         self.window.set_lane_direction(str(data.get("lane_direction", "up")))
-        self.window.set_event_name_style(str(data.get("event_name", "long")))
+        self.window.set_event_name_style(str(data.get("event_name", "short")))
         sort = "place" if data.get("results_sort") == "place" else "lane"
         resort = sort != self.sort
         self.sort = sort

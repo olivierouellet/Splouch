@@ -1057,7 +1057,7 @@ class BoardWindow(QWidget):
         # Displays → TVs — see set_event_name_style. `_name_source` keeps both
         # names of whatever heat the header is showing, so a switch repaints it
         # without waiting for the next frame.
-        self.event_name_style = "long"
+        self.event_name_style = "short"
         self._name_source: dict = {}
 
         # Idle until a heat arrives: event/heat/name blank, both clocks in place.
