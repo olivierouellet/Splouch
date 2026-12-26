@@ -1052,6 +1052,14 @@ class BoardWindow(QWidget):
             bar.addWidget(widget, weight)
         root.addWidget(self.header)
 
+        # 'short' shows the server's `event_name_short` in the header, for a small
+        # TV where the long name comes out small. Each TV's own, from Settings →
+        # Displays → TVs — see set_event_name_style. `_name_source` keeps both
+        # names of whatever heat the header is showing, so a switch repaints it
+        # without waiting for the next frame.
+        self.event_name_style = "long"
+        self._name_source: dict = {}
+
         # Idle until a heat arrives: event/heat/name blank, both clocks in place.
         self.set_header_mode(False)
 
@@ -1372,7 +1380,7 @@ class BoardWindow(QWidget):
         if not active:
             self.event_cell.set_text("", "")
             self.heat_cell.set_text("", "")
-            self.name_label.setText("")
+            self._show_event_name({})
             self._sync_header_cells()
 
     def _cell_colors(self, tint: str, ink: str) -> tuple[str, str]:
@@ -1986,17 +1994,17 @@ class BoardWindow(QWidget):
         if "current_event" in data or "current_heat" in data:
             if "current_event" in data:
                 self.event_cell.set_text(
-                    self.cfg.labels.get("event", "EVENT"), str(data["current_event"])
+                    self.cfg.labels.get("event", "EV"), str(data["current_event"])
                 )
             if "current_heat" in data:
                 self.heat_cell.set_text(
-                    self.cfg.labels.get("heat", "HEAT"), str(data["current_heat"])
+                    self.cfg.labels.get("heat", "HT"), str(data["current_heat"])
                 )
             # An event number gaining a digit changes what fits, and both cells
             # follow so the pair stays level.
             self._sync_header_cells()
-        if "event_name" in data:
-            self.name_label.setText(data["event_name"])
+        if "event_name" in data or "event_name_short" in data:
+            self._show_event_name(self.snapshot)
         # `running_time` only means something while the heat is unfinished. The
         # console keeps streaming its clock long after the last lane touches — every
         # recording in `server/console_recordings/` carries hundreds of such frames,
@@ -2082,6 +2090,25 @@ class BoardWindow(QWidget):
         for row in reversed(self.rows) if direction == "down" else self.rows:
             layout.addWidget(row, 1)
         self.schedule.set_lane_direction(direction)
+
+    def set_event_name_style(self, style: str):
+        """Show the long event name ('long') or the short one ('short')."""
+        style = "short" if style == "short" else "long"
+        if style == self.event_name_style:
+            return
+        self.event_name_style = style
+        self._show_event_name(self._name_source)
+
+    def _show_event_name(self, source: dict):
+        """Put *source*'s event name in the header, in this TV's style. A server too
+        old to send `event_name_short` leaves the long name showing."""
+        self._name_source = {
+            key: source.get(key) for key in ("event_name", "event_name_short")
+        }
+        name = self._name_source["event_name"] or ""
+        if self.event_name_style == "short":
+            name = self._name_source["event_name_short"] or name
+        self.name_label.setText(str(name))
 
     def rows_top_down(self) -> list:
         """The rows in the order they are on screen."""
@@ -2178,13 +2205,13 @@ class BoardWindow(QWidget):
         heat = heats[0]
         self.set_header_mode(True)
         self.event_cell.set_text(
-            self.cfg.labels.get("event", "EVENT"), str(heat.get("event", ""))
+            self.cfg.labels.get("event", "EV"), str(heat.get("event", ""))
         )
         self.heat_cell.set_text(
-            self.cfg.labels.get("heat", "HEAT"), str(heat.get("heat", ""))
+            self.cfg.labels.get("heat", "HT"), str(heat.get("heat", ""))
         )
         self._sync_header_cells()
-        self.name_label.setText(str(heat.get("event_name", "")))
+        self._show_event_name(heat)
         self._set_chrono_word(self.cfg.strings.get("next_heat", "NEXT HEAT"))
         by_row = {}
         for swimmer in heat.get("swimmers") or []:
@@ -2243,13 +2270,13 @@ class BoardWindow(QWidget):
         self.clear_podium()
         self.set_header_mode(True)
         self.event_cell.set_text(
-            self.cfg.labels.get("event", "EVENT"), str(data.get("event", ""))
+            self.cfg.labels.get("event", "EV"), str(data.get("event", ""))
         )
         self.heat_cell.set_text(
-            self.cfg.labels.get("heat", "HEAT"), str(data.get("heat", ""))
+            self.cfg.labels.get("heat", "HT"), str(data.get("heat", ""))
         )
         self._sync_header_cells()
-        self.name_label.setText(str(data.get("event_name", "")))
+        self._show_event_name(data)
         self.chrono_label.setText("")
 
         for row in self.rows:
@@ -2288,7 +2315,7 @@ class BoardWindow(QWidget):
         self.snapshot.clear()
         self.event_cell.set_text("", "")
         self.heat_cell.set_text("", "")
-        self.name_label.setText("")
+        self._show_event_name({})
         self.chrono_label.setText("")
         for row in self.rows:
             row.clear()

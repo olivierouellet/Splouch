@@ -48,11 +48,12 @@ DEFAULT_FONTS = {
     "timing": "Overpass Mono",
 }
 
-# Lane and place are short here and stay short whatever the label style is — they are
-# the two narrow columns (docs/app.md `T-09`, server `state.STYLED_LABEL_KEYS`).
+# Until the server answers. Short, as the server resolves them for the TV board: its
+# EVENT / HEAT words sit inline beside their number (`EV 12`), and there is no long
+# style on a TV any more (server `state.load_locale`).
 DEFAULT_LABELS = {
-    "event": "EVENT",
-    "heat": "HEAT",
+    "event": "EV",
+    "heat": "HT",
     "lane": "LN",
     "place": "PL",
     "time": "TIME",

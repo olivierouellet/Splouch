@@ -221,6 +221,11 @@ row the titles took is better spent on the lanes. `/live` keeps an empty title r
 markup only because, under `table-layout: fixed`, that row sets the column widths the timing
 columns animate; `.no-titles` collapses it out of the height. Qt has no such row.
 
+A TV can show the event name short (`200 Free G 13-14`) for a small screen where the long
+one comes out small: Displays → TVs → *Short name*, sent as `display_view` → `event_name`,
+and the header then shows the server's `event_name_short`. Only Qt has it — `/live` has no
+TV entry to hold the choice — so `/live` is **intentionally** long only.
+
 | Padding | `/live` | Qt board | Status |
 | --- | --- | --- | --- |
 | name cell | `0 2vw` | 2% of row width, left and right | match |

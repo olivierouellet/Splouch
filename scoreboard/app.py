@@ -270,6 +270,7 @@ class ScoreboardApp:
             self.window.snapshot.update(snapshot)
             self.window.refresh()
             self.window.set_lane_direction(old_window.lane_direction)
+            self.window.set_event_name_style(old_window.event_name_style)
             if self.view != "live":
                 self.window.set_view_mode(self.view)
                 if self.view == "results" and self._last_results:
@@ -472,8 +473,10 @@ class ScoreboardApp:
     # ── Views (Settings → Displays → TVs) ──────────────────────────────────────
 
     def _on_display_view(self, data: dict):
-        """The server's word on this TV: its view, lane order and results order."""
+        """The server's word on this TV: its view, lane order, results order and
+        event name length."""
         self.window.set_lane_direction(str(data.get("lane_direction", "up")))
+        self.window.set_event_name_style(str(data.get("event_name", "long")))
         sort = "place" if data.get("results_sort") == "place" else "lane"
         resort = sort != self.sort
         self.sort = sort
