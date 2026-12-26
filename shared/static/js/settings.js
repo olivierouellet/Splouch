@@ -1491,14 +1491,20 @@ function startDisplaysUpdate() {
 // ── Settings → Displays → TVs ───────────────────────────────────────────────
 // The list (fetched/displays.html) polls; these act on one row and re-poll.
 
-// The poll's filter: not while a name is being typed or a button held.
+// The poll's filter: not while a name is being typed, a button held, or a
+// screen area changed and not yet applied.
 function tvListIdle() {
     var list = document.getElementById('tv-list');
     if (!list) return false;
     var focused = document.activeElement;
     return (
-        !(focused && list.contains(focused) && focused.tagName === 'INPUT') &&
-        !list.querySelector('.btn-holding')
+        !(
+            focused &&
+            list.contains(focused) &&
+            (focused.tagName === 'INPUT' || focused.tagName === 'SELECT')
+        ) &&
+        !list.querySelector('.btn-holding') &&
+        !list.querySelector('[data-canvas-edited]')
     );
 }
 
@@ -1542,6 +1548,38 @@ function optionDisplay(el) {
         key: el.getAttribute('data-key'),
         value: el.getAttribute('data-value'),
     });
+}
+
+// Settings → Displays → TVs → Screen area. A preset fills the width and height
+// and leaves the offset; Full screen empties and locks the four; Custom unlocks
+// them. Sent only by the hold on Apply (canvasDisplay).
+function canvasEdited(el) {
+    el.closest('[data-canvas]').setAttribute('data-canvas-edited', '');
+}
+
+function canvasPreset(select) {
+    var row = select.closest('[data-canvas]');
+    var full = select.value === 'full';
+    var size = select.value.split('x');
+    row.querySelectorAll('[data-canvas-key]').forEach(function (input) {
+        var key = input.getAttribute('data-canvas-key');
+        input.disabled = full;
+        if (full) input.value = '';
+        else if (size.length === 2 && key === 'width') input.value = size[0];
+        else if (size.length === 2 && key === 'height') input.value = size[1];
+        else if ((key === 'x' || key === 'y') && input.value === '') input.value = '0';
+    });
+    canvasEdited(select);
+}
+
+function canvasDisplay(el) {
+    var row = el.closest('[data-canvas]');
+    var body = { device_id: _tvId(el), x: 0, y: 0, width: 0, height: 0 };
+    row.querySelectorAll('[data-canvas-key]').forEach(function (input) {
+        if (!input.disabled) body[input.getAttribute('data-canvas-key')] = parseInt(input.value, 10) || 0;
+    });
+    row.removeAttribute('data-canvas-edited');
+    _tvPost('/display_canvas', body);
 }
 
 function renameDisplay(input) {

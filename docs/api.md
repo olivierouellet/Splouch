@@ -83,7 +83,7 @@ same reason.
 | `reset` | `{}` | what is on the board is stale — clear it (§2.2) |
 | `reload` | `{}` | settings/theme changed — client should re-fetch config and redraw |
 | `update` | `{ "target": "<ref>" }` | move to *ref* and restart (native clients only) |
-| `display_view` | `{ "view": "live"\|"results"\|"next"\|"schedule", "ready": bool, "lane_direction": "up"\|"down", "results_sort": "lane"\|"place", "event_name": "long"\|"short" }` | to one TV only: what to show and how; sent after `register` and on every change (native clients only) |
+| `display_view` | `{ "view": "live"\|"results"\|"next"\|"schedule", "ready": bool, "lane_direction": "up"\|"down", "results_sort": "lane"\|"place", "event_name": "long"\|"short", "canvas": { "x", "y", "width", "height" }\|null }` | to one TV only: what to show and how; sent after `register` and on every change (native clients only) |
 | `identify` | `{ "active": bool, "seconds"?: int }` | to one TV only: turn the wall clock green for *seconds*, or stop early (native clients only) |
 
 #### 2.1 `meet_live`
@@ -198,6 +198,13 @@ the pool's move no TV. By place, first place is the top row whichever way the
 lanes run. `event_name` is the TV's too, and has no pool setting: every TV starts
 `short`, which shows `event_name_short` in the header, and `long` shows `event_name`,
 for a large TV with room for it.
+
+`canvas` is the part of the TV's screen the board draws in, in pixels of its own
+output: `null` for the whole screen, which every TV starts on. It is for an LED wall,
+whose HDMI sending card shows one rectangle of the picture. Each side is 16 to 7680
+pixels and the rectangle lies within 7680 × 7680; a TV draws its whole screen when
+the rectangle is off its picture. Set in Settings → Displays → TVs → *Screen area*
+(`POST /display_canvas`, a width or height of 0 for the whole screen).
 
 **`identify`** is sent by `POST /display_identify` to the sockets of one
 `device_id`. The display runs its own timer for `seconds`, so it goes back to normal
@@ -1192,6 +1199,10 @@ can tell the console has stopped talking to it. Faces, both palettes: `family`
   `update_scoreboard`, `next_heats` (§5.3) and the results body, and `event_name` in
   `display_view` (§3), set per TV under Displays → TVs, `short` unless set otherwise.
   A client that ignores both shows the long name, as before.
+
+- **Added since v2, additive**: `canvas` in `display_view` (§3), the rectangle of
+  its screen a TV draws the board in, or `null`. A client that ignores it draws the
+  whole screen, as before.
 
 - **Pinned since v2, the version stands**: the six `settings.show_*_header` flags
   (§5.4), on the relay and on the Pi's `GET /config`, are always `true`. The Pi's

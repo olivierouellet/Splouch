@@ -327,7 +327,7 @@ class SplashOverlay(QWidget):
             self.width() - 2 * int(self.width() * _INSET),
             height,
         )
-        self.title.set_max_px(max(12, int(height * 0.7)))
+        self.title.set_max_px(max(1, int(height * 0.7)))
         x, y, w, h = self._image_rect()
         for layer in self._layers:
             layer.setGeometry(x, y, w, h)

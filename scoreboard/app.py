@@ -55,6 +55,20 @@ _DROP_GRACE_MS = 4000
 _IDENTIFY_MAX_S = 60
 
 
+def _canvas_of(raw) -> tuple[int, int, int, int] | None:
+    """`display_view` → `canvas` as (x, y, width, height), or None for the whole
+    screen: absent, null, or anything that is not four whole numbers with a size."""
+    if not isinstance(raw, dict):
+        return None
+    try:
+        x, y, width, height = (int(raw[key]) for key in ("x", "y", "width", "height"))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if min(x, y) < 0 or min(width, height) < 1:
+        return None
+    return x, y, width, height
+
+
 def _host_of(url: str) -> str:
     """`http://splouch.local` -> `splouch.local` — the scheme is noise on a TV."""
     return url.split("://", 1)[-1].rstrip("/")
@@ -271,6 +285,7 @@ class ScoreboardApp:
             self.window.refresh()
             self.window.set_lane_direction(old_window.lane_direction)
             self.window.set_event_name_style(old_window.event_name_style)
+            self.window.set_canvas(old_window.canvas)
             if self.view != "live":
                 self.window.set_view_mode(self.view)
                 if self.view == "results" and self._last_results:
@@ -473,8 +488,9 @@ class ScoreboardApp:
     # ── Views (Settings → Displays → TVs) ──────────────────────────────────────
 
     def _on_display_view(self, data: dict):
-        """The server's word on this TV: its view, lane order, results order and
-        event name length."""
+        """The server's word on this TV: its view, lane order, results order,
+        event name length and the part of the screen it draws in."""
+        self.window.set_canvas(_canvas_of(data.get("canvas")))
         self.window.set_lane_direction(str(data.get("lane_direction", "up")))
         self.window.set_event_name_style(str(data.get("event_name", "short")))
         sort = "place" if data.get("results_sort") == "place" else "lane"

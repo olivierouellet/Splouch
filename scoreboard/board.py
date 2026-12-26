@@ -30,6 +30,7 @@ import time
 from PySide6.QtCore import (
     QEasingCurve,
     QPropertyAnimation,
+    QRect,
     Qt,
     QTimer,
     QVariantAnimation,
@@ -53,7 +54,7 @@ from .schedule_view import ScheduleView
 from .splash import SplashOverlay
 from .theme import Config
 from .version import cached_version
-from .widgets import FitLabel
+from .widgets import FitLabel, floor_px
 
 # Qt's "no maximum" sentinel. PyQt5 exported it from QtWidgets; PySide6 does not,
 # so it is spelled out here — it is a fixed part of the Qt API, not a guess.
@@ -416,7 +417,7 @@ class LaneRow(QFrame):
         the layout ran — that returned 480 for a row that ended up 161px tall, so
         every cell was sized about three times too large.
         """
-        main = max(8, int(height * _FONT_MAIN))
+        main = max(1, int(height * _FONT_MAIN))
         for label in (
             self.lane_label,
             self.club_label,
@@ -436,11 +437,11 @@ class LaneRow(QFrame):
         else:
             share = 1.0
         self.name_label.set_max_px(
-            max(8, min(main, int(height * share * _FONT_OF_CELL)))
+            max(1, min(main, int(height * share * _FONT_OF_CELL)))
         )
         self.alt_label.set_max_px(
             max(
-                8,
+                1,
                 min(int(height * _FONT_ALT), int(height * (1 - share) * _FONT_OF_CELL)),
             )
         )
@@ -767,15 +768,17 @@ class Badge(QLabel):
         )  # `.test-overlay`'s 0.15em
         _restyle(self, font)
 
-    def place(self, width: int, height: int, top_offset: int = 0):
-        """Centre horizontally, 2.5% in from whichever edge this badge hugs.
+    def place(self, area: QRect, top_offset: int = 0):
+        """Centre horizontally in *area*, the board's canvas, 2.5% in from whichever
+        edge this badge hugs.
 
         *top_offset* is where the board's content starts — the header bar's height —
         so a top badge sits under the header rather than over the event name, which
         is exactly what an official still wants to read while the link is down.
         """
+        width, height = area.width(), area.height()
         font = self.font()
-        font.setPixelSize(max(10, int(height * 0.022)))
+        font.setPixelSize(max(1, int(height * 0.022)))
         self.setFont(font)
         self.adjustSize()
         pad_x, pad_y = int(width * 0.025), int(height * 0.006)
@@ -783,14 +786,14 @@ class Badge(QLabel):
         h = self.sizeHint().height() + 2 * pad_y
         margin = int(height * 0.025)
         y = top_offset + margin if self.at_top else height - h - margin
-        self.setGeometry((width - w) // 2, y, w, h)
+        self.setGeometry(area.x() + (width - w) // 2, area.y() + y, w, h)
 
-    def show_text(self, text: str, width: int, height: int, top_offset: int = 0):
+    def show_text(self, text: str, area: QRect, top_offset: int = 0):
         """Set the text and place it, or hide the badge when *text* is empty."""
         self.setText(text)
         self.setVisible(bool(text))
         if text:
-            self.place(width, height, top_offset)
+            self.place(area, top_offset)
             self.raise_()
 
 
@@ -876,7 +879,7 @@ class HeaderCell(QWidget):
 
     def set_pixel_size(self, px: int):
         """Ceiling for the pair. Both halves get whatever size actually fits."""
-        self._ceiling = max(10, int(px))
+        self._ceiling = max(1, int(px))
         self._relayout()
 
     def set_shared_px(self, px):
@@ -893,7 +896,8 @@ class HeaderCell(QWidget):
     def solve_px(self) -> int:
         """The largest size at which this cell's word and number both fit."""
         avail = max(1, self.contentsRect().width())
-        lo, hi, best = 10, self._ceiling, 10
+        floor = floor_px(10, self._ceiling)
+        lo, hi, best = floor, self._ceiling, floor
         while lo <= hi:
             mid = (lo + hi) // 2
             if sum(self._widths(mid)) <= avail:
@@ -1003,8 +1007,13 @@ class BoardWindow(QWidget):
         self._col_anim.setEasingCurve(QEasingCurve.Type.InOutCubic)
         self._col_anim.valueChanged.connect(self._apply_col_fraction)
         self.setWindowTitle(cfg.meet_title or "Splouch")
+        # The part of the screen the board draws in, (x, y, width, height), or
+        # None for all of it. An LED wall's sending card shows one rectangle of
+        # the HDMI picture, so the board has to fit that rectangle — see
+        # set_canvas. Everything sized "from the window" is sized from this.
+        self.canvas: tuple[int, int, int, int] | None = None
 
-        root = QVBoxLayout(self)
+        root = self._root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
@@ -1298,7 +1307,7 @@ class BoardWindow(QWidget):
         # Read the ref now rather than holding one from startup: the warm-up thread
         # may still have been running when this window was built.
         self.own_version = self.own_version or cached_version()
-        self.menu.setGeometry(self.rect())
+        self.menu.setGeometry(self.area())
         self.menu.open()
         self.menu.refresh(own_version=self.own_version, link_up=not self.link_lost)
 
@@ -1452,15 +1461,15 @@ class BoardWindow(QWidget):
         its labels and the labels shrank to fit the bar, settling at 34px.
         """
         bar = max(1, height)
-        self.name_label.set_max_px(max(10, int(bar * _R_VALUE)))
-        self.chrono_label.set_max_px(max(10, int(bar * _R_DIGITS)))
-        self.wall_clock.set_max_px(max(10, int(bar * _R_DIGITS)))
+        self.name_label.set_max_px(max(1, int(bar * _R_VALUE)))
+        self.chrono_label.set_max_px(max(1, int(bar * _R_DIGITS)))
+        self.wall_clock.set_max_px(max(1, int(bar * _R_DIGITS)))
         for cell in (self.event_cell, self.heat_cell):
             cell.set_pixel_size(int(bar * _R_DIGITS))
         self._sync_header_cells()
         # `.header_cell`'s `6px 1vw`, kept proportional so it does not shrink to
         # nothing on a 4K panel.
-        pad_x, pad_y = int(self.width() * _HDR_PAD_X), int(bar * _HDR_PAD_Y)
+        pad_x, pad_y = int(self.area().width() * _HDR_PAD_X), int(bar * _HDR_PAD_Y)
         for widget in (
             self.event_cell,
             self.heat_cell,
@@ -1491,7 +1500,7 @@ class BoardWindow(QWidget):
         # Rows and the header bar scale themselves from their own resizeEvents —
         # see LaneRow.set_row_height for why reading their height from here does
         # not work. This handles only what belongs to the window.
-        # A fixed fraction of the window, like `.timing-header-bar`'s 85px at
+        # A fixed fraction of the canvas, like `.timing-header-bar`'s 85px at
         # 1080p. Without this the bar shrinks to whatever its labels need, and the
         # labels shrink to fit the bar.
         #
@@ -1500,24 +1509,61 @@ class BoardWindow(QWidget):
         # change until the layout next runs — so reading it straight back returns
         # the *previous* height. At the first show that is the pre-layout default,
         # which sized the whole header off a bar that never existed.
-        bar_height = max(48, int(self.height() * _H_BAR))
+        self._fit_to_canvas()
+
+    def area(self) -> QRect:
+        """Where the board draws: the canvas, cut to the window, or the whole
+        window when there is no canvas or it lies entirely off screen — a canvas
+        typed for a bigger output must not leave the TV black."""
+        full = self.rect()
+        if self.canvas is None:
+            return full
+        area = QRect(*self.canvas).intersected(full)
+        return area if not area.isEmpty() else full
+
+    def set_canvas(self, canvas: tuple[int, int, int, int] | None):
+        """Draw the board in (x, y, width, height) of the window, or in all of it.
+
+        The window stays full screen and the space around the canvas is left in
+        the board's background: the sending card never shows it.
+        """
+        if canvas is not None:
+            x, y, width, height = (int(n) for n in canvas)
+            canvas = (x, y, width, height) if min(width, height) >= 1 else None
+        if canvas == self.canvas:
+            return
+        self.canvas = canvas
+        self._fit_to_canvas()
+
+    def _fit_to_canvas(self):
+        """Lay the board out in `area()`: the root layout's margins carve the
+        canvas out of the window, and the overlays take its rectangle."""
+        area, full = self.area(), self.rect()
+        self._root.setContentsMargins(
+            area.left() - full.left(),
+            area.top() - full.top(),
+            full.right() - area.right(),
+            full.bottom() - area.bottom(),
+        )
+        height = area.height()
+        bar_height = max(1, int(height * _H_BAR))
         self.header.setFixedHeight(bar_height)
         self._scale_header(bar_height)
         if self._col_fraction < 1.0:
             self._apply_col_fraction(self._col_fraction)  # widths are width-relative
-        self.splash.setGeometry(self.rect())
+        self.splash.setGeometry(area)
         if hasattr(self, "menu"):
-            self.menu.setGeometry(self.rect())
+            self.menu.setGeometry(area)
         for badge in (self.test_badge, self.link_badge):
             if badge.isVisible():
-                badge.place(self.width(), self.height(), self.header.height())
-        self.status_box.setGeometry(self.rect())
-        self.waiting.set_max_px(max(16, int(self.height() * 0.05)))
+                badge.place(area, self.header.height())
+        self.status_box.setGeometry(area)
+        self.waiting.set_max_px(max(1, int(height * 0.05)))
         font = self.status.font()
-        font.setPixelSize(max(16, int(self.height() * 0.055)))
+        font.setPixelSize(max(1, int(height * 0.055)))
         self.status.setFont(font)
         font = self.status_detail.font()
-        font.setPixelSize(max(11, int(self.height() * 0.028)))
+        font.setPixelSize(max(1, int(height * 0.028)))
         self.status_detail.setFont(font)
 
     # ── State ──────────────────────────────────────────────────────────────────
@@ -1545,8 +1591,7 @@ class BoardWindow(QWidget):
         """
         self.test_badge.show_text(
             self.cfg.strings.get("test_session", "⚠ TEST SESSION") if active else "",
-            self.width(),
-            self.height(),
+            self.area(),
         )
 
     def set_link_lost(self, active: bool, detail: str | None = None):
@@ -1583,11 +1628,9 @@ class BoardWindow(QWidget):
             self._apply_link_tint()
 
         if not active:
-            self.link_badge.show_text("", self.width(), self.height())
+            self.link_badge.show_text("", self.area())
         elif detail is not None:
-            self.link_badge.show_text(
-                detail, self.width(), self.height(), self.header.height()
-            )
+            self.link_badge.show_text(detail, self.area(), self.header.height())
 
     def _apply_link_tint(self):
         """Colour the clock, and any lane still holding it, for the current link state.
@@ -1622,7 +1665,7 @@ class BoardWindow(QWidget):
         self.status_detail.setVisible(bool(detail))
         self.status_box.setVisible(bool(text))
         if text:
-            self.status_box.setGeometry(self.rect())
+            self.status_box.setGeometry(self.area())
             self.status_box.raise_()
 
     def status_text(self) -> str:
@@ -1632,7 +1675,7 @@ class BoardWindow(QWidget):
     # ── Splash overlay ─────────────────────────────────────────────────────────
 
     def show_splash(self):
-        self.splash.setGeometry(self.rect())
+        self.splash.setGeometry(self.area())
         self.splash.show_splash()
         self.splash.raise_()
 
@@ -1844,7 +1887,7 @@ class BoardWindow(QWidget):
         would not reliably close them.
         """
         self._col_fraction = float(fraction)
-        width = max(1, self.width())
+        width = max(1, self.area().width())
         for cell, weight in self._animated_cells():
             if self._col_fraction >= 1.0:
                 cell.setMaximumWidth(QWIDGETSIZE_MAX)  # hand control back to the layout
