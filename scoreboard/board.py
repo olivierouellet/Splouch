@@ -53,7 +53,7 @@ from .schedule_view import ScheduleView
 from .splash import SplashOverlay
 from .theme import Config
 from .version import cached_version
-from .widgets import FitLabel
+from .widgets import FitLabel, floor_px
 
 # Qt's "no maximum" sentinel. PyQt5 exported it from QtWidgets; PySide6 does not,
 # so it is spelled out here — it is a fixed part of the Qt API, not a guess.
@@ -416,7 +416,7 @@ class LaneRow(QFrame):
         the layout ran — that returned 480 for a row that ended up 161px tall, so
         every cell was sized about three times too large.
         """
-        main = max(8, int(height * _FONT_MAIN))
+        main = max(1, int(height * _FONT_MAIN))
         for label in (
             self.lane_label,
             self.club_label,
@@ -436,11 +436,11 @@ class LaneRow(QFrame):
         else:
             share = 1.0
         self.name_label.set_max_px(
-            max(8, min(main, int(height * share * _FONT_OF_CELL)))
+            max(1, min(main, int(height * share * _FONT_OF_CELL)))
         )
         self.alt_label.set_max_px(
             max(
-                8,
+                1,
                 min(int(height * _FONT_ALT), int(height * (1 - share) * _FONT_OF_CELL)),
             )
         )
@@ -775,7 +775,7 @@ class Badge(QLabel):
         is exactly what an official still wants to read while the link is down.
         """
         font = self.font()
-        font.setPixelSize(max(10, int(height * 0.022)))
+        font.setPixelSize(max(1, int(height * 0.022)))
         self.setFont(font)
         self.adjustSize()
         pad_x, pad_y = int(width * 0.025), int(height * 0.006)
@@ -876,7 +876,7 @@ class HeaderCell(QWidget):
 
     def set_pixel_size(self, px: int):
         """Ceiling for the pair. Both halves get whatever size actually fits."""
-        self._ceiling = max(10, int(px))
+        self._ceiling = max(1, int(px))
         self._relayout()
 
     def set_shared_px(self, px):
@@ -893,7 +893,8 @@ class HeaderCell(QWidget):
     def solve_px(self) -> int:
         """The largest size at which this cell's word and number both fit."""
         avail = max(1, self.contentsRect().width())
-        lo, hi, best = 10, self._ceiling, 10
+        floor = floor_px(10, self._ceiling)
+        lo, hi, best = floor, self._ceiling, floor
         while lo <= hi:
             mid = (lo + hi) // 2
             if sum(self._widths(mid)) <= avail:
@@ -1452,9 +1453,9 @@ class BoardWindow(QWidget):
         its labels and the labels shrank to fit the bar, settling at 34px.
         """
         bar = max(1, height)
-        self.name_label.set_max_px(max(10, int(bar * _R_VALUE)))
-        self.chrono_label.set_max_px(max(10, int(bar * _R_DIGITS)))
-        self.wall_clock.set_max_px(max(10, int(bar * _R_DIGITS)))
+        self.name_label.set_max_px(max(1, int(bar * _R_VALUE)))
+        self.chrono_label.set_max_px(max(1, int(bar * _R_DIGITS)))
+        self.wall_clock.set_max_px(max(1, int(bar * _R_DIGITS)))
         for cell in (self.event_cell, self.heat_cell):
             cell.set_pixel_size(int(bar * _R_DIGITS))
         self._sync_header_cells()
@@ -1500,7 +1501,7 @@ class BoardWindow(QWidget):
         # change until the layout next runs — so reading it straight back returns
         # the *previous* height. At the first show that is the pre-layout default,
         # which sized the whole header off a bar that never existed.
-        bar_height = max(48, int(self.height() * _H_BAR))
+        bar_height = max(1, int(self.height() * _H_BAR))
         self.header.setFixedHeight(bar_height)
         self._scale_header(bar_height)
         if self._col_fraction < 1.0:
@@ -1512,12 +1513,12 @@ class BoardWindow(QWidget):
             if badge.isVisible():
                 badge.place(self.width(), self.height(), self.header.height())
         self.status_box.setGeometry(self.rect())
-        self.waiting.set_max_px(max(16, int(self.height() * 0.05)))
+        self.waiting.set_max_px(max(1, int(self.height() * 0.05)))
         font = self.status.font()
-        font.setPixelSize(max(16, int(self.height() * 0.055)))
+        font.setPixelSize(max(1, int(self.height() * 0.055)))
         self.status.setFont(font)
         font = self.status_detail.font()
-        font.setPixelSize(max(11, int(self.height() * 0.028)))
+        font.setPixelSize(max(1, int(self.height() * 0.028)))
         self.status_detail.setFont(font)
 
     # ── State ──────────────────────────────────────────────────────────────────

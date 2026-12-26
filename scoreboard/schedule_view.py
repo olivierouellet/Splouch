@@ -52,13 +52,13 @@ class ScheduleView(QWidget):
         painter.fillRect(self.rect(), QColor(cfg.color("bg")))
         line_h = self.height() / self.line_count()
         pad = int(self.width() * _PAD)
-        px = max(10, int(line_h * _FONT))
+        px = max(1, int(line_h * _FONT))
         text_font = QFont(cfg.family)
         text_font.setPixelSize(px)
         time_font = QFont(cfg.timing_family)
         time_font.setPixelSize(px)
         small = QFont(cfg.family)
-        small.setPixelSize(max(10, int(px * 0.85)))
+        small.setPixelSize(max(1, int(px * 0.85)))
         top = 0.0
         for kind, item, index in self.lines():
             rect = QRect(0, int(top), self.width(), int(top + line_h) - int(top))

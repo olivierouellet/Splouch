@@ -287,7 +287,7 @@ class OperatorMenu(QWidget):
         # does not also inflate the title and the entries — the extra room is the
         # output's, not everyone's.
         unit = max(1, int(self.height() * _H))
-        pad = max(8, int(unit * 0.07))
+        pad = max(1, int(unit * 0.07))
         x, inner = pad, max(1, width - 2 * pad)
 
         def place(widget, row_h, *, shown=True):
@@ -299,7 +299,7 @@ class OperatorMenu(QWidget):
             box = max(1, int(unit * row_h))
             widget.setGeometry(x, y, inner, box)
             font = widget.font()
-            font.setPixelSize(max(9, int(box * _TEXT)))
+            font.setPixelSize(max(1, int(box * _TEXT)))
             widget.setFont(font)
             y += box
 

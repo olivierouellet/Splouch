@@ -12,13 +12,22 @@ from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QLabel
 
 
+def floor_px(min_px: int, max_px: int) -> int:
+    """The smallest size text may shrink to before it is elided: *min_px*, or
+    half the ceiling when that is smaller — on a TV always *min_px*, on an LED
+    wall's canvas a size that still fits the row."""
+    return max(1, min(min_px, max_px // 2))
+
+
 class FitLabel(QLabel):
     """A QLabel whose font shrinks (never grows past *max_px*) to fit its width.
 
     The height drives the natural size — a lane row is a fixed fraction of the
     screen — and the width is the constraint we solve against. ``min_px`` stops
     the search before the text becomes unreadable; past that we let it clip
-    rather than render a 4px name.
+    rather than render a 4px name. On a small canvas the floor comes down with
+    the ceiling, to half of it (`floor_px`): on an LED wall a row may be 12px
+    tall, and a 10px floor there would draw text taller than the row it is in.
     """
 
     def __init__(self, text="", *, max_px=48, min_px=10, parent=None):
@@ -33,7 +42,7 @@ class FitLabel(QLabel):
 
     def set_max_px(self, px: int):
         """Set the ceiling font size (called on resize, from the row height)."""
-        px = max(self._min_px, int(px))
+        px = max(1, int(px))
         if px != self._max_px:
             self._max_px = px
             self._refit()
@@ -64,7 +73,7 @@ class FitLabel(QLabel):
         return self._full
 
     def displayed_text(self) -> str:
-        """What is actually painted — elided if it would not fit at *min_px*."""
+        """What is actually painted — elided if it would not fit at the floor."""
         return super().text()
 
     def resizeEvent(self, event):
@@ -142,7 +151,8 @@ class FitLabel(QLabel):
 
         # Binary search the largest pixel size that fits. Text advance is monotonic
         # in font size, so this is exact, and ~6 iterations for any realistic range.
-        lo, hi, best = self._min_px, self._max_px, self._min_px
+        floor = floor_px(self._min_px, self._max_px)
+        lo, hi, best = floor, self._max_px, floor
         while lo <= hi:
             mid = (lo + hi) // 2
             font.setPixelSize(mid)

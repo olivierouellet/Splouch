@@ -261,7 +261,7 @@ enough that `1:12.44` at 52% of row height overflowed the time column, and the
 clipped delta beside it rendered as `1:12.44).06`. Long translated headers did the
 same (`COULOIR` in a five-unit lane column).
 
-Below the font floor (`min_px`, 10px) the text is elided instead, so it ends in
+Below the font floor (`min_px`, 10px, or half the ceiling when that is smaller) the text is elided instead, so it ends in
 `…` rather than half a character — a 27-character club in an 8vw column cannot fit
 at any readable size. `text()` still returns the full string; `displayed_text()`
 returns what is painted. `tests/test_scoreboard_columns.py` measures the painted
@@ -747,9 +747,12 @@ titles: the lanes share everything under the header bar.
 | **4K** | 167px | 125px | 100px |
 
 **The floor.** `FitLabel(min_px=10)` in `widgets.py`. Below 10px the search stops
-and the text clips instead of shrinking further. In practice it is unreachable —
+and the text clips instead of shrinking further. On a TV it is unreachable —
 a 44-character name still resolves to 27px at 1080p, and only a ~90-character
-string gets near it.
+string gets near it. On a small screen the floor comes down to half the ceiling
+(`floor_px`): on an LED wall a row can be 12px tall, and a 10px floor would draw
+text taller than its row. No size on the board has a fixed minimum for the same
+reason; each is a fraction of the window.
 
 What a row actually renders at, 8 lanes:
 
