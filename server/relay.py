@@ -237,12 +237,8 @@ def _get_metadata():
             "show_laps": state.settings.get("show_laps", False),
             "lap_direction": state.settings.get("lap_direction", "up"),
             "lane_direction": state.settings.get("lane_direction", "up"),
-            "show_lane_header": state.settings.get("show_lane_header", True),
-            "show_name_header": state.settings.get("show_name_header", True),
-            "show_club_header": state.settings.get("show_club_header", True),
-            "show_time_header": state.settings.get("show_time_header", True),
-            "show_delta_header": state.settings.get("show_delta_header", True),
-            "show_position_header": state.settings.get("show_position_header", True),
+            # Always on (state.COLUMN_TITLE_FLAGS): the apps draw these titles.
+            **dict.fromkeys(state.COLUMN_TITLE_FLAGS, True),
             "theme_colors": {
                 **state.DEFAULT_THEME_COLORS,
                 **state.settings.get("theme_colors", {}),
@@ -255,7 +251,7 @@ def _get_metadata():
             "labels": flat_labels,
             # Which of the two styles the phone labels above were resolved in, so a
             # client offering the choice knows where to start (api.md §5.4). The
-            # kiosk's `label_style` is a separate setting and stays out of this.
+            # TV board's own style, always short, stays out of this.
             "label_style": state.settings.get("cloud_label_style", "short"),
             # The console this meet is run on, and whether it times anything
             # (api.md §5.4). A meet driven by hand never produces a result, so a

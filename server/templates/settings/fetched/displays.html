@@ -39,11 +39,14 @@
                 {% endfor %}
             </div>
             {# The TV's own lane order and results order — each copied from
-               Displays → Appearance when the TV first connected. #}
+               Displays → Appearance when the TV first connected — and its event
+               name length, which starts long: short is for a small TV. #}
+            {% set option_words = {'lane_direction': t.tvs_lane_order, 'results_sort': t.tvs_sort, 'event_name': t.tvs_event_name} %}
             {% for key, choices in (('lane_direction', (('up', t.tvs_lanes_up), ('down', t.tvs_lanes_down))),
-                                    ('results_sort', (('lane', t.disp_by_lane), ('place', t.disp_by_position)))) %}
+                                    ('results_sort', (('lane', t.disp_by_lane), ('place', t.disp_by_position))),
+                                    ('event_name', (('long', t.tvs_event_long), ('short', t.tvs_event_short)))) %}
             {% if key != 'results_sort' or 'results' in views %}
-            <div class="btn-group btn-group-sm" role="group" aria-label="{{ t.tvs_lane_order if key == 'lane_direction' else t.tvs_sort }}">
+            <div class="btn-group btn-group-sm" role="group" aria-label="{{ option_words[key] }}">
                 {% for value, word in choices %}
                 {% if d[key] == value %}
                 <button type="button" class="btn btn-primary" aria-pressed="true">{{ word }}</button>

@@ -128,7 +128,7 @@ stay distinguishable in any theme. Both sides already used those two keys, so th
 layout and size only.
 
 The size is a *ceiling* on both sides, not an answer: `EVENT 12` does not fit 10% of the bar
-at 4.5vh, and `ÉPREUVE` is what `label_style: long` gives in French. Qt binary-searches for
+at 4.5vh, and a locale file may hold a longer custom word. Qt binary-searches for
 the largest size that fits and gives both cells the smaller answer; the browser measures one
 `clientWidth / scrollWidth` ratio per cell and applies the smaller, the same shape as
 `fitNameFontSize`. Two sizes in one phrase reads as a mistake, and a divider between two
@@ -216,11 +216,15 @@ The digits font on lane numbers and places comes from
 main family until this audit, which on the stock theme is the difference between a
 seven-segment board and a monospace one — the most visible thing that was wrong.
 
-The delta header is **centred in both**, over right-aligned values. That is the browser's own
-inconsistency, kept for parity.
+Neither board has column titles. A lane, a name and a time explain themselves, and the
+row the titles took is better spent on the lanes. `/live` keeps an empty title row in its
+markup only because, under `table-layout: fixed`, that row sets the column widths the timing
+columns animate; `.no-titles` collapses it out of the height. Qt has no such row.
 
-The time *header* takes the `time` colour and the timing font, because `#time-column` shares a
-CSS rule with `.td_time`. It is the only column title that is not `th_text`.
+A TV shows the server's `event_name_short` (`200 Free G 13-14`) in the header, since on
+a small screen the long name comes out small; Displays → TVs → *Long name* switches a
+large one to `event_name`, sent as `display_view` → `event_name`. Only Qt has it — `/live` has no
+TV entry to hold the choice — so `/live` is **intentionally** long only.
 
 | Padding | `/live` | Qt board | Status |
 | --- | --- | --- | --- |
@@ -237,7 +241,6 @@ Everything is proportional on both sides; there are no absolute pixel sizes in t
 | striping | the top row = odd = `row_odd`, whichever lane it holds | same | match |
 | lane order | starts at Displays → Appearance's `board_lane_direction`; `?lanes=up` / `down` in the address, else the reader's flip, kept per meet in the browser (`lanes.js`, docs/app.md `L-26`), from a button that shows only on input | its own `lane_direction`, set per TV under Displays → TVs; no control on the screen | **intentional** — a browser has a mouse to hand and no TVs entry; a TV has neither |
 | row text size | 5vh, fixed | `_FONT_MAIN` = 52% of the row height, as a **ceiling** | **intentional** — `FitLabel` shrinks from there so a long name stays complete |
-| header text size | 3vh — 60% of the row text | `_FONT_HEADER` = 62% of a header row that is half a lane row = 60% | match |
 | overflow | clipped mid-glyph | shrink, then elide with `…` below 10px | **intentional** — the reason the display stopped being a web page |
 
 ### Relay sub-names
@@ -351,19 +354,14 @@ Qt drives this through `maximumWidth` rather than layout stretch: these cells us
 `QSizePolicy.Ignored`, which carries the Expand flag, so a stretch of 0 would not reliably
 close them.
 
-### Column and header visibility
-
-Ten `show_*` flags, and a column can be visible while its title is not.
+### Column visibility
 
 | Case | `/live` | Qt board | Status |
 | --- | --- | --- | --- |
-| column hidden (`show_name`, `show_club`, `show_delta`, `show_position`) | `display: none` on the header **and** the cells | `setVisible(False)` on both | match |
-| title hidden only (`show_*_header`) | `visibility: hidden` — the width stays | `setText('')` — the widget stays | match |
+| column hidden (`show_name`, `show_club`, `show_delta`, `show_position`) | `display: none` on the cells and the width row | `setVisible(False)` on the cells | match |
 
-The distinction is load-bearing. `show_lane_header` and `show_time_header` have no matching
-column flag, so their columns always remain; Qt used to `setVisible(False)` the title, which
-takes the widget out of the layout and redistributes its stretch, and the column titles
-stopped lining up with the data underneath.
+The `show_*_header` flags are gone from Settings. The server still sends each as `true` for
+the phones, whose title row stays (docs/app.md `L-08`); neither TV board reads them.
 
 ---
 

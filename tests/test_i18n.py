@@ -511,9 +511,9 @@ def test_both_servers_name_the_cookies_the_same():
 
 def test_the_pi_serves_its_own_language_long_when_nothing_is_chosen(monkeypatch):
     """Same rule on the Pi, against its settings rather than a meet's — except the
-    style: the kiosk's short `label_style` is for the operator's board, not a phone."""
+    style: the TV board's short labels are for a board read across a pool, not a
+    phone."""
     monkeypatch.setitem(state.settings, "locale", "en")
-    monkeypatch.setitem(state.settings, "label_style", "short")
     ctx = web.client_strings(_Q())
     assert (ctx["lang"], ctx["ui_style"]) == ("en", "long")
     assert ctx["labels"] == state.load_locale(style="long")
@@ -534,7 +534,6 @@ def test_the_pi_honours_a_language_and_hands_the_style_to_the_template(monkeypat
     """`ui_style` is what the shell stamps on its tab URLs, so it has to come back
     out of here — long, whatever a leftover cookie or link asks for."""
     monkeypatch.setitem(state.settings, "locale", "en")
-    monkeypatch.setitem(state.settings, "label_style", "short")
     for req in (
         _Q(lang="fr", style="short"),
         _Q({"splouch_lang": "fr", "splouch_style": "short"}),

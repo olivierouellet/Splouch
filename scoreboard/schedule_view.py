@@ -90,8 +90,8 @@ class ScheduleView(QWidget):
         metrics = QFontMetrics(font)
         # EVENT 3  HEAT 1 — words and numbers in their own colours, as the page does.
         for word, value in (
-            (cfg.labels.get("event", "EVENT"), str(heat.get("event", ""))),
-            (cfg.labels.get("heat", "HEAT"), str(heat.get("heat", ""))),
+            (cfg.labels.get("event", "EV"), str(heat.get("event", ""))),
+            (cfg.labels.get("heat", "HT"), str(heat.get("heat", ""))),
         ):
             for text, colour in (
                 (word + " ", "schedule_event"),

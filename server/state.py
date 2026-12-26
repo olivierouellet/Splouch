@@ -119,18 +119,11 @@ settings: dict[str, Any] = {
     "password": "swimming",
     "splash_url": "",
     "locale": "en",
-    "label_style": "long",
     "num_lanes": 8,
     # The pool's first lane number: 1, or 0 for a pool numbered from lane 0. Rows on
     # every board stay 1..num_lanes (`lane_time<i>` is row i); a row's lane number is
     # i + first_lane - 1. See lane_of / row_of.
     "first_lane": 1,
-    "show_lane_header": True,
-    "show_name_header": True,
-    "show_club_header": True,
-    "show_time_header": True,
-    "show_delta_header": True,
-    "show_position_header": True,
     "show_name": True,
     "show_club": True,
     "show_delta": True,
@@ -828,9 +821,24 @@ def _locale():
     return settings.get("locale", "en")
 
 
+# The `show_*_header` flags that turned the board's column titles off one by one.
+# The TV boards have no column titles now and the phones' title row is always on,
+# so there is no setting behind these: `/config` and the relay still send each as
+# `true`, which is what any client that reads them has always shown (api.md §5.4).
+COLUMN_TITLE_FLAGS = tuple(
+    f"show_{column}_header"
+    for column in ("lane", "name", "club", "time", "delta", "position")
+)
+
+
 def load_locale(style=None):
-    """Column headers in the meet's language and this server's label style."""
-    return i18n.labels_for(_locale(), style or settings.get("label_style", "long"))
+    """Labels in the meet's language: short unless *style* asks for long.
+
+    Short is the TV board's only style. Its EVENT / HEAT words sit inline beside
+    their number (`EV 12`), which `ÉPREUVE 12` does not fit; the phones ask for
+    long themselves (docs/app.md `T-09`).
+    """
+    return i18n.labels_for(_locale(), style or "short")
 
 
 def i18n_bundle(code=None):

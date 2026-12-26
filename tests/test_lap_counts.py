@@ -165,12 +165,6 @@ _LABELS = {
 _FLAGS = {
     f"show_{k}": True
     for k in (
-        "lane_header",
-        "name_header",
-        "club_header",
-        "time_header",
-        "delta_header",
-        "position_header",
         "name",
         "club",
         "delta",
@@ -575,17 +569,20 @@ def test_both_boards_know_the_final_stretch(boards, fn):
 def test_the_diff_title_goes_away_with_lap_counts():
     """For most of a heat the column holds lengths, and a `DELTA` over a column of
     small integers reads as a claim about them. The column stays, only the title
-    goes — and it stays gone through the results, or the header would move."""
-    on = _render(
-        "server/templates",
-        "live.html",
-        show_laps=True,
-        nosplash=True,
-        test_background=False,
-        carousel_images=[],
-        carousel_interval=10,
-    )
-    off = _render(
+    goes — and it stays gone through the results, or the header would move. Only
+    the phones have column titles now; the TV board (`/live`) has none."""
+    on = _render("server/templates", "live-mobile.html", show_laps=True)
+    off = _render("server/templates", "live-mobile.html", show_laps=False)
+    assert "hide-delta-header" in on, "title still shown with laps on"
+    assert "hide-delta-header" not in off, "title hidden with laps off"
+    # The cells must not follow the title out — `hide-delta` is the column itself.
+    assert "hide-delta " not in on and not on.rstrip().endswith("hide-delta")
+
+
+def test_the_tv_board_has_no_column_titles():
+    """`/live` keeps its title row only as the row that sizes the columns: empty,
+    and collapsed out of the height (`.no-titles`)."""
+    html = _render(
         "server/templates",
         "live.html",
         show_laps=False,
@@ -594,10 +591,9 @@ def test_the_diff_title_goes_away_with_lap_counts():
         carousel_images=[],
         carousel_interval=10,
     )
-    assert "hide-delta-header" in on, "title still shown with laps on"
-    assert "hide-delta-header" not in off, "title hidden with laps off"
-    # The cells must not follow the title out — `hide-delta` is the column itself.
-    assert "hide-delta " not in on and not on.rstrip().endswith("hide-delta")
+    head = html[html.index("<thead>") : html.index("</thead>")]
+    assert "no-titles" in html
+    assert re.findall(r"<th[^>]*>([^<]*)</th>", head) == [""] * 6, head
 
 
 # ── The Qt board ───────────────────────────────────────────────────────────────

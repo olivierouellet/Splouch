@@ -34,6 +34,9 @@ VIEWS = ("live", "results", "next", "schedule")
 OPTIONS = {
     "lane_direction": ("up", "down"),
     "results_sort": ("lane", "place"),
+    # The header's event name: long, or the Schedule's short words for a small TV
+    # where the long one comes out small. No pool setting: every TV starts short.
+    "event_name": ("long", "short"),
 }
 # How long Identify keeps the TV's clock green.
 IDENTIFY_SECONDS = 10
@@ -60,7 +63,10 @@ def available_views() -> list[str]:
 
 
 def _pool_default(key: str) -> str:
-    """The pool's value for an option, from Displays → Appearance."""
+    """The pool's value for an option, from Displays → Appearance. The event name
+    has none there: a TV starts short until someone sets it long."""
+    if key == "event_name":
+        return "short"
     source = "board_lane_direction" if key == "lane_direction" else key
     value = state.settings.get(source, OPTIONS[key][0])
     return value if value in OPTIONS[key] else OPTIONS[key][0]
@@ -323,7 +329,8 @@ async def route_display_view(body: ViewBody):
     dependencies=[Depends(require_login)],
 )
 async def route_display_option(body: OptionBody):
-    """Set a TV's lane order or results order. Allowed mid-race, as the view is."""
+    """Set a TV's lane order, results order or event name length. Allowed
+    mid-race, as the view is."""
     entry = state.settings.get("displays", {}).get(body.device_id)
     if entry is None:
         return _not_found()

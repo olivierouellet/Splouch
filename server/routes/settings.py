@@ -692,12 +692,6 @@ def _settings_view(request, form):
 
         if "display_settings_submit" in form:
             for key in (
-                "show_lane_header",
-                "show_name_header",
-                "show_club_header",
-                "show_time_header",
-                "show_delta_header",
-                "show_position_header",
                 "show_name",
                 "show_club",
                 "show_delta",
@@ -730,10 +724,9 @@ def _settings_view(request, form):
             ):
                 state.settings["lap_direction"] = dir_val
                 modified = True
-            for key in ("locale", "label_style"):
-                if key in form and state.settings.get(key) != form.get(key):
-                    state.settings[key] = form.get(key)
-                    modified = True
+            if "locale" in form and state.settings.get("locale") != form["locale"]:
+                state.settings["locale"] = form["locale"]
+                modified = True
             if _save_rounds(form, "board"):
                 modified = True
 
@@ -1112,14 +1105,7 @@ def _settings_view(request, form):
         carousel_interval=int(state.settings.get("carousel_interval", 10)),
         locale=state.settings.get("locale", "en"),
         locale_list=state.list_locales(),
-        label_style=state.settings.get("label_style", "short"),
         num_lanes=int(state.settings.get("num_lanes", 6)),
-        show_lane_header=state.settings.get("show_lane_header", True),
-        show_name_header=state.settings.get("show_name_header", True),
-        show_club_header=state.settings.get("show_club_header", True),
-        show_time_header=state.settings.get("show_time_header", True),
-        show_delta_header=state.settings.get("show_delta_header", True),
-        show_position_header=state.settings.get("show_position_header", True),
         show_name=state.settings.get("show_name", True),
         show_club=state.settings.get("show_club", True),
         show_delta=state.settings.get("show_delta", True),

@@ -48,11 +48,12 @@ DEFAULT_FONTS = {
     "timing": "Overpass Mono",
 }
 
-# Lane and place are short here and stay short whatever the label style is — they are
-# the two narrow columns (docs/app.md `T-09`, server `state.STYLED_LABEL_KEYS`).
+# Until the server answers. Short, as the server resolves them for the TV board: its
+# EVENT / HEAT words sit inline beside their number (`EV 12`), and there is no long
+# style on a TV any more (server `state.load_locale`).
 DEFAULT_LABELS = {
-    "event": "EVENT",
-    "heat": "HEAT",
+    "event": "EV",
+    "heat": "HT",
     "lane": "LN",
     "place": "PL",
     "time": "TIME",
@@ -104,20 +105,14 @@ DEFAULT_STRINGS = {
     "menu_updating": "Updating…",
 }
 
-# Column visibility flags, and the header-label flags that are independent of them
-# (the browser hides a column and its header separately — mirror that).
+# Column visibility flags. The server's `show_*_header` keys are not read: the board
+# has no column titles (the phones' title row still has them, always on).
 _SHOW_FLAGS = (
     "show_name",
     "show_club",
     "show_delta",
     "show_position",
     "show_podium",
-    "show_lane_header",
-    "show_name_header",
-    "show_club_header",
-    "show_time_header",
-    "show_delta_header",
-    "show_position_header",
 )
 
 # Flags that default *off*, so they need their own default rather than the True that
@@ -144,12 +139,6 @@ class Config:
     show_delta: bool
     show_position: bool
     show_podium: bool
-    show_lane_header: bool
-    show_name_header: bool
-    show_club_header: bool
-    show_time_header: bool
-    show_delta_header: bool
-    show_position_header: bool
     show_laps: bool
 
     def __init__(self, raw: dict | None = None):

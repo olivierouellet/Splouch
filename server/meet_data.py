@@ -159,14 +159,16 @@ def _shown_parts(parts, audience, age=""):
     return parts
 
 
-def board_name(raw, round_key, age=""):
-    """*raw* composed for the boards, in the meet's language: `event_name`."""
+def board_name(raw, round_key, age="", short=False):
+    """*raw* composed for the boards, in the meet's language: `event_name`, or with
+    *short* the Schedule cards' words, `event_name_short` (`200 Free G 13-14`)."""
     parts = _shown_parts(
         state.parse_event_name(raw, round_key, state.event_names_as_is()),
         "board",
         age,
     )
-    return state.compose_event_name(parts, state.load_event_translations()) or raw
+    vocab = state.load_event_translations(short=short)
+    return state.compose_event_name(parts, vocab) or raw
 
 
 def full_name(raw, round_key):
@@ -185,13 +187,17 @@ def phone_parts(raw, round_key, age=""):
     )
 
 
-def get_event_name_display(event_num, heat_num=0):
+def get_event_name_display(event_num, heat_num=0, short=False):
+    """The board's name for a heat. *short* is for a TV set to short names under
+    Displays → TVs: the same parts, in `[event_name_short]`'s words."""
     if event_num == TEST_EVENT:
-        return state.load_event_translations().get("test_race", "Test race")
+        vocab = state.load_event_translations(short=short)
+        return vocab.get("test_race", "Test race")
     return board_name(
         _raw_event_name(event_num),
         _heat_round(event_num, heat_num, "board"),
         heat_age(event_num, heat_num),
+        short=short,
     )
 
 
@@ -353,6 +359,7 @@ def _get_next_heats(after_event=0, after_heat=0, n=3, num_lanes=8):
                 "heat": ht,
                 "round": current_round(ev, m),
                 "event_name": get_event_name_display(ev, ht),
+                "event_name_short": get_event_name_display(ev, ht, short=True),
                 "event_name_parts": get_event_name_parts(ev, ht),
                 "time": m.heat_times.get(ev, {}).get(ht, ""),
                 "swimmers": swimmers,
@@ -410,6 +417,7 @@ def _build_results_snapshot():
         "heat": str(ht) if ht else "",
         "round": current_round(ev),
         "event_name": get_event_name_display(ev, ht) if ev else "",
+        "event_name_short": get_event_name_display(ev, ht, short=True) if ev else "",
         "event_name_parts": get_event_name_parts(ev, ht) if ev else None,
         # Lanes without a final time are omitted above; 'sort' lets the client
         # place each result in the row matching its lane (lane mode) so a missing
@@ -751,6 +759,9 @@ def send_event_info():
         "current_heat": str(ht) if started else "",
         "current_round": current_round(ev) if started else "",
         "event_name": get_event_name_display(ev, ht) if started else "",
+        "event_name_short": (
+            get_event_name_display(ev, ht, short=True) if started else ""
+        ),
         "event_name_parts": get_event_name_parts(ev, ht) if started else None,
     }
     # 12, not 10: Settings offers a 12-lane pool and every other producer of these

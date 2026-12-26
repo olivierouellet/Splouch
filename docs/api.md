@@ -83,7 +83,7 @@ same reason.
 | `reset` | `{}` | what is on the board is stale — clear it (§2.2) |
 | `reload` | `{}` | settings/theme changed — client should re-fetch config and redraw |
 | `update` | `{ "target": "<ref>" }` | move to *ref* and restart (native clients only) |
-| `display_view` | `{ "view": "live"\|"results"\|"next"\|"schedule", "ready": bool, "lane_direction": "up"\|"down", "results_sort": "lane"\|"place" }` | to one TV only: what to show and how; sent after `register` and on every change (native clients only) |
+| `display_view` | `{ "view": "live"\|"results"\|"next"\|"schedule", "ready": bool, "lane_direction": "up"\|"down", "results_sort": "lane"\|"place", "event_name": "long"\|"short" }` | to one TV only: what to show and how; sent after `register` and on every change (native clients only) |
 | `identify` | `{ "active": bool, "seconds"?: int }` | to one TV only: turn the wall clock green for *seconds*, or stop early (native clients only) |
 
 #### 2.1 `meet_live`
@@ -195,7 +195,9 @@ TV not on Live when the console changes and once a meet load or unload has settl
 TV's own. A new TV copies them from the pool's (Displays → Appearance:
 `board_lane_direction`, `results_sort`) when it first registers; later changes to
 the pool's move no TV. By place, first place is the top row whichever way the
-lanes run.
+lanes run. `event_name` is the TV's too, and has no pool setting: every TV starts
+`short`, which shows `event_name_short` in the header, and `long` shows `event_name`,
+for a large TV with room for it.
 
 **`identify`** is sent by `POST /display_identify` to the sockets of one
 `device_id`. The display runs its own timer for `seconds`, so it goes back to normal
@@ -384,6 +386,7 @@ Lane keys are 1-indexed (`<i>` = 1…12).
 | `current_event`, `current_heat` | string | e.g. `"3"`, `"1"` — see the type note below |
 | `current_round` | string | the round of the current heat, as `round` in §5.8: `""` unless the meet gives its event number several rounds. Sent with every heat change; absent from an older server, read as `""` |
 | `event_name` | string | display name, composed in the **meet's** locale |
+| `event_name_short` | string | the same name in the Schedule cards' short words (`200 Free G 13-14`), for a TV set to short names (`display_view` → `event_name`). Sent wherever `event_name` is, by the Pi; a phone has no use for it |
 | `event_name_parts` | object\|null | the same name, language-neutral, for a client rendering in a language the meet is not run in — see below |
 | `heat_time` | string | scheduled time, may be `""` |
 | `running_time` | string | the race clock for the heat — one value, not per lane. **Format `m:ss.hh` or `ss.hh`**, see below. The Pi sends it on every timing tick; **the cloud forwards at most one every 2s**, plus any frame that also carries a `lane_running<i>` key, and never keeps it in the join snapshot. Clients re-base on each one and tick locally in between |
@@ -542,7 +545,9 @@ This `settings` block is the meet's display config — the same values a native
 attendee needs to render the board (lane count, visible columns, theme, labels).
 
 `label_style` and `console` are additive: a client that ignores either behaves
-exactly as before it existed. `ticket` is required: a register without a valid one is
+exactly as before it existed. The six `show_*_header` flags are always `true`: the Pi
+no longer has a setting for them (its own TV boards have no column titles), and they
+stay in the block so a client that reads them keeps its title row. `ticket` is required: a register without a valid one is
 refused with `reassign: true`. `organizer_location` is where the organizer says it is
 based (the Pi's Cloud tab), or `null`; the cloud records it beside its administrator's
 entry and never acts on it on its own. `session_dates` (every LENEX session day) and
@@ -1182,6 +1187,19 @@ can tell the console has stopped talking to it. Faces, both palettes: `family`
   sharing a helper, and they had drifted: the cloud offered relay *team* names and
   the Pi did not, so the same query answered differently depending on which server
   an app was pointed at.
+
+- **Added since v2, additive**: `event_name_short` beside `event_name` (§5.1), in
+  `update_scoreboard`, `next_heats` (§5.3) and the results body, and `event_name` in
+  `display_view` (§3), set per TV under Displays → TVs, `short` unless set otherwise.
+  A client that ignores both shows the long name, as before.
+
+- **Pinned since v2, the version stands**: the six `settings.show_*_header` flags
+  (§5.4), on the relay and on the Pi's `GET /config`, are always `true`. The Pi's
+  Settings no longer offers them, because its TV boards dropped their column titles.
+  The keys stay, so a client that reads them keeps its title row, which is what a
+  meet on the defaults always showed. (The kiosk's `label_style` setting went at the
+  same time: the TV board is short only. It was never on the wire, so nothing here
+  changes for it.)
 
 - **Stated since v2, nothing on the wire changed**: the Pi's `GET /schedule.json`
   and `GET /search_suggestions?q=` — the Pi's start list was HTML-only, against

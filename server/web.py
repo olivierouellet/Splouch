@@ -119,12 +119,9 @@ def _globals():
         # Display pages only — the admin UI has its own per-device language
         # (`ui_lang`), so those templates deliberately keep lang="en".
         "lang": state.settings.get("locale", "en"),
-        "show_lane_header": state.settings.get("show_lane_header", True),
-        "show_name_header": state.settings.get("show_name_header", True),
-        "show_club_header": state.settings.get("show_club_header", True),
-        "show_time_header": state.settings.get("show_time_header", True),
-        "show_delta_header": state.settings.get("show_delta_header", True),
-        "show_position_header": state.settings.get("show_position_header", True),
+        # No setting any more (state.COLUMN_TITLE_FLAGS): always on, for clients
+        # of `/config` that still read them.
+        **dict.fromkeys(state.COLUMN_TITLE_FLAGS, True),
         "show_name": state.settings.get("show_name", True),
         "show_club": state.settings.get("show_club", True),
         "show_delta": state.settings.get("show_delta", True),
@@ -234,8 +231,8 @@ def client_prefs(request: HasClientPrefs):
     for a language this server no longer ships must not break the board
     (docs/app.md `T-06`, `T-08`).
 
-    The style is always long (`T-09`), as in the apps, whatever the kiosk's
-    `label_style`: that setting is for the operator's board, not a phone. A
+    The style is always long (`T-09`), as in the apps, though the TV board is
+    always short: that is for a board read across a pool, not a phone. A
     `splouch_style` cookie or `?style=` link is ignored rather than cleared, so a
     control that comes back finds each visitor's choice where they left it.
     """

@@ -13,6 +13,7 @@ import pytest
 from fastapi import Request
 
 import bus
+import meet_data
 import state
 from meet_data import build_heats, get_event_name_display, get_event_name_parts
 from meet_parsers.lenex_parser import ROUND_NAMES
@@ -43,6 +44,17 @@ def test_board_off_keeps_the_round_for_phones(final_meet):
     heat = build_heats()[0]
     assert not heat["event_name"].endswith("Final")
     assert heat["event_name_parts"]["round"] == "final"
+
+
+def test_the_short_board_name_follows_the_board_choices(final_meet):
+    """`event_name_short`, for a TV set to short names, is the board's name in the
+    Schedule's words: the board's round boxes decide it, not the phones'."""
+    assert get_event_name_display(3) == "100 m Freestyle  —  Women  —  Final"
+    assert get_event_name_display(3, short=True) == "100 Free W Fi"
+    assert meet_data._get_next_heats()[0]["event_name_short"] == "100 Free W Fi"
+    state.settings["round_names_board"] = []
+    state.settings["round_names_phone"] = list(ROUND_NAMES)
+    assert get_event_name_display(3, short=True) == "100 Free W"
 
 
 def test_phone_off_keeps_the_round_on_the_board(final_meet):

@@ -30,8 +30,9 @@ def test_server_values_override_defaults_per_key():
 def test_show_flags_default_true_but_honour_false():
     cfg = Config({"show_club": False, "show_delta_header": False})
     assert cfg.show_club is False
-    assert cfg.show_delta_header is False
     assert cfg.show_name is True  # unspecified => visible
+    # The board has no column titles, so it keeps no flag for them.
+    assert not hasattr(cfg, "show_delta_header")
 
 
 def test_lane_count_is_clamped():

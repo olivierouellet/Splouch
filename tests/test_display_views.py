@@ -91,6 +91,7 @@ def test_a_new_tv_starts_live(server):
             "ready": True,
             "lane_direction": "up",
             "results_sort": "lane",
+            "event_name": "short",
         },
     }
 
@@ -174,9 +175,25 @@ def test_an_option_change_reaches_the_tv(server):
     assert ws.sent[0]["data"]["lane_direction"] == "down"
 
 
+def test_a_tv_starts_on_short_event_names(server):
+    """A small TV's long event name comes out small, so every TV starts short
+    whatever the pool's other choices are; a large one is one hold from long."""
+    ws = _connect()
+    assert state.settings["displays"][ID_A]["event_name"] == "short"
+    ws.sent.clear()
+    assert _set_option("event_name", "long") == {"ok": True}
+    assert state.settings["displays"][ID_A]["event_name"] == "long"
+    assert ws.sent[0]["data"]["event_name"] == "long"
+
+
 @pytest.mark.parametrize(
     ("key", "value"),
-    [("lane_direction", "sideways"), ("results_sort", "x"), ("name", "up")],
+    [
+        ("lane_direction", "sideways"),
+        ("results_sort", "x"),
+        ("event_name", "tiny"),
+        ("name", "up"),
+    ],
 )
 def test_an_unknown_option_is_refused(server, key, value):
     _connect()
@@ -481,12 +498,12 @@ def test_the_app_switches_and_ignores_the_live_board(qt_app, monkeypatch):
 def test_last_lane_on_top(board):
     board.set_lane_direction("down")
     layout = board.content.layout()
-    on_screen = [layout.itemAt(i).widget() for i in range(1, layout.count())]
+    on_screen = [layout.itemAt(i).widget() for i in range(layout.count())]
     assert [row.lane for row in on_screen] == [6, 5, 4, 3, 2, 1]
     board.apply_update({"lane_name6": "Roy"})
     assert board.rows[5].name_label.text() == "Roy", "a lane keeps its own row"
     board.set_lane_direction("up")
-    on_screen = [layout.itemAt(i).widget() for i in range(1, layout.count())]
+    on_screen = [layout.itemAt(i).widget() for i in range(layout.count())]
     assert [row.lane for row in on_screen] == [1, 2, 3, 4, 5, 6]
 
 
@@ -498,6 +515,41 @@ def test_a_ranking_still_starts_at_the_top(board):
     top_down = board.rows_top_down()
     assert [row.name_label.text() for row in top_down[:3]] == ["Roy", "Lee", "Tran"]
     assert [row.lane_label.text() for row in top_down[:3]] == ["4", "2", "5"]
+
+
+def test_a_tv_set_to_short_names_shows_the_short_one(board):
+    """The header follows the TV's setting, at once and on every later heat; a
+    server too old to send the short name leaves the long one up."""
+    assert board.event_name_style == "short", "a TV starts short"
+    board.set_event_name_style("long")
+    board.apply_update(
+        {
+            "current_event": "12",
+            "current_heat": "3",
+            "event_name": "200 m Freestyle  —  Girls 13-14",
+            "event_name_short": "200 Free G 13-14",
+        }
+    )
+    assert board.name_label.text() == "200 m Freestyle  —  Girls 13-14"
+    board.set_event_name_style("short")
+    assert board.name_label.text() == "200 Free G 13-14", "repainted at once"
+    board.apply_update(
+        {"event_name": "100 m Backstroke", "event_name_short": "100 Back"}
+    )
+    assert board.name_label.text() == "100 Back"
+    board.apply_update({"event_name": "50 m Fly", "event_name_short": ""})
+    assert board.name_label.text() == "50 m Fly", "no short name: the long one"
+    board.set_event_name_style("long")
+    assert board.name_label.text() == "50 m Fly"
+
+
+def test_a_blank_header_stays_blank_when_the_style_changes(board):
+    board.apply_update(
+        {"event_name": "200 m Freestyle", "event_name_short": "200 Free"}
+    )
+    board.set_header_mode(False)
+    board.set_event_name_style("long")
+    assert board.name_label.text() == ""
 
 
 def test_the_app_takes_the_tvs_own_order(qt_app, monkeypatch):
@@ -514,6 +566,9 @@ def test_the_app_takes_the_tvs_own_order(qt_app, monkeypatch):
         assert app.window.rows[3].name_label.text() == "Roy"
         app._on_frame("display_view", {**frame, "results_sort": "place"})
         assert app.window.rows_top_down()[0].name_label.text() == "Roy", "re-ranked"
+        assert app.window.event_name_style == "short", "a frame without it: short"
+        app._on_frame("display_view", {**frame, "event_name": "long"})
+        assert app.window.event_name_style == "long"
     finally:
         app.link.stop()
         app._stop_results_link()
