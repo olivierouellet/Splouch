@@ -439,6 +439,74 @@ def test_the_app_hands_lane_times_to_the_board(qt_app, monkeypatch):
         app.link.stop()
 
 
+# ── The diff column on a wall's six columns ─────────────────────────────────
+
+
+def _wide_wall(make_board, qt_app, **raw):
+    board = make_board(lanes=6, **raw)
+    board.set_canvas((0, 0, 256, 128))
+    board.apply_update(
+        {"current_event": "12", "lane_name1": "Roy", "lane_name2": "Lee"}
+    )
+    board.set_columns_visible(True, animate=False)
+    _settle(qt_app)
+    assert board.cfg.pixel and not board.compact
+    return board
+
+
+def test_an_empty_diff_column_gives_its_room_to_the_names(make_board, qt_app):
+    board = _wide_wall(make_board, qt_app)
+    row = board.rows[1]
+    assert not row.delta_label.isVisibleTo(row)
+    shut = row.name_label.width()
+    board.apply_update({"lane_time2": "1:02.32", "lane_delta_seconds2": 0.4})
+    _settle(qt_app)
+    assert row.delta_label.isVisibleTo(row), "open with the first gap"
+    assert all(r.delta_label.isVisibleTo(r) for r in board.rows), "every row at once"
+    assert row.name_label.width() < shut
+    board.reset()
+    _settle(qt_app)
+    assert not row.delta_label.isVisibleTo(row), "shut again with the next heat"
+
+
+def test_a_lap_opens_the_diff_column(make_board, qt_app):
+    board = _wide_wall(make_board, qt_app, show_laps=True)
+    board.apply_update(
+        {
+            "expected_splits": 8,
+            "split_step": 1,
+            "lane_running1": True,
+            "lane_splits1": 1,
+        }
+    )
+    _settle(qt_app)
+    assert board.rows[0].delta_label.isVisibleTo(board.rows[0])
+    assert board.rows[0].delta_label.text() == "1"
+
+
+def test_a_tv_keeps_its_diff_column(make_board, qt_app):
+    board = make_board(lanes=6)
+    board.apply_update({"current_event": "12", "lane_name1": "Roy"})
+    board.set_columns_visible(True, animate=False)
+    _settle(qt_app)
+    assert board.rows[0].delta_label.isVisibleTo(board.rows[0])
+
+
+def test_a_name_shortens_when_the_diff_column_opens(make_board, qt_app):
+    """The name fits whole while the column is shut; once it opens, the short
+    name takes over, as for any name too long for its cell."""
+    board = _wide_wall(make_board, qt_app)
+    board.set_name_style("first")
+    name = "Juliette Tremblay-Bouchard"
+    board.apply_update({"lane_name2": name, "lane_first2": "Juliette"})
+    _settle(qt_app)
+    label = board.rows[1].name_label
+    assert label.displayed_text().upper() == name.upper()
+    board.apply_update({"lane_time2": "1:02.32", "lane_delta_seconds2": 0.4})
+    _settle(qt_app)
+    assert label.displayed_text().upper().startswith("J. ")
+
+
 # ── What the LED fonts lack ──────────────────────────────────────────────────
 
 

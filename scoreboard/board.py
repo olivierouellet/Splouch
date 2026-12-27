@@ -331,6 +331,10 @@ class LaneRow(QFrame):
         # change.
         self.three = False
         self.alternate = False
+        # Six columns on a wall: whether the diff column is open. Shut while no
+        # lane has a lap or a gap in it, its room the name's — see
+        # BoardWindow._sync_gap_column.
+        self.gap = True
         # Room for the club column: always on a TV; on the pixel face only when four
         # characters fit at the row's size, else the name takes its room.
         self.club = True
@@ -490,16 +494,17 @@ class LaneRow(QFrame):
         self.name_cell.setVisible(cfg.show_name)
         club = self.club and not (self.three and self.alternate)
         self.club_label.setVisible(cfg.show_club and club)
-        self.delta_label.setVisible(cfg.show_delta and not self.three)
+        self.delta_label.setVisible(cfg.show_delta and not self.three and self.gap)
         self.place_label.setVisible(cfg.show_position and not self.three)
+        delta, spare = (_W_DELTA, 0) if self.gap else (0, _W_DELTA)
         if self.three:
             lane, name, club_w, time_w = self.three_widths
             weights = (lane, name + (0 if club else club_w), club_w if club else 0)
             weights = (*weights, time_w, 0, 0)
         elif club:
-            weights = (_W_LANE, _W_NAME, _W_CLUB, _W_TIME, _W_DELTA, _W_PLACE)
+            weights = (_W_LANE, _W_NAME + spare, _W_CLUB, _W_TIME, delta, _W_PLACE)
         else:  # the club's room is the name's
-            weights = (_W_LANE, _W_NAME + _W_CLUB, 0, _W_TIME, _W_DELTA, _W_PLACE)
+            weights = (_W_LANE, _W_NAME + _W_CLUB + spare, 0, _W_TIME, delta, _W_PLACE)
         for index, weight in enumerate(weights):
             self._row_layout.setStretch(index, weight)
 
@@ -513,6 +518,12 @@ class LaneRow(QFrame):
         self.name_label.set_shorter(
             short_name(self.name_label.text(), self._first, self.name_style)
         )
+
+    def set_gap(self, gap: bool):
+        """Open or shut the diff column (six columns on a wall)."""
+        if bool(gap) != self.gap:
+            self.gap = bool(gap)
+            self._apply_columns()
 
     def set_three_widths(self, widths: tuple[int, int, int, int]):
         if widths != self.three_widths:
@@ -1935,6 +1946,7 @@ class BoardWindow(QWidget):
                 cell.setMaximumWidth(QWIDGETSIZE_MAX)
         if not self.cfg.pixel:
             self._apply_col_fraction(self._col_fraction)
+        self._sync_gap_column()
         # A wall has no room for the time of day; its cell's share goes to the
         # event name.
         self.wall_clock.setVisible(not self.cfg.pixel)
@@ -2627,12 +2639,23 @@ class BoardWindow(QWidget):
         self._sync_clock()
         if self._clock_timer.isActive():
             self._tick_clock()  # paint now rather than up to 50ms from now
+        self._sync_gap_column()
 
     def refresh(self):
         if self.view_mode != "live":
             return  # the rows hold results or a start list, not `self.snapshot`
         for row in self.rows:
             row.update_from(self.snapshot)
+        self._sync_gap_column()
+
+    def _sync_gap_column(self):
+        """On a wall's six columns, the diff column only once a lane has a lap or a
+        gap to put in it: empty, it is a fifth of a narrow wall the names could
+        use. It opens as the first lap or the second finisher's gap lands, and
+        shuts with the next start list. Always open on a TV, as in the browser."""
+        gap = not self.cfg.pixel or any(row.delta_label.text() for row in self.rows)
+        for row in self.rows:
+            row.set_gap(gap)
 
     def set_lane_direction(self, direction: str):
         """Put the last lane at the top ('down') or the first ('up').
@@ -2815,6 +2838,7 @@ class BoardWindow(QWidget):
                 }
             )
         self.set_columns_visible(False, animate=False)
+        self._sync_gap_column()
         self.show_waiting(False)
 
     def show_results(self, data: dict, sort: str = ""):
@@ -2887,6 +2911,7 @@ class BoardWindow(QWidget):
                     f"lane_delta_better{i}": r.get("delta_better"),
                 }
             )
+        self._sync_gap_column()
         self.show_waiting(False)
         self.highlight_podium()
 
@@ -2906,4 +2931,5 @@ class BoardWindow(QWidget):
         self.chrono_label.setText("")
         for row in self.rows:
             row.clear()
+        self._sync_gap_column()
         self.schedule.set_heats([])
