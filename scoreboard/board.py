@@ -1853,11 +1853,18 @@ class BoardWindow(QWidget):
             # bar shorter than its own text, whatever room four lanes leave.
             bar_height = max(bar_height, self.cfg.pixel_line())
             rows = (area.height() - bar_height) / max(1, len(self.rows))
+        # On the pixel face every row the same height, what the division leaves
+        # unlit under the last lane: one row a pixel taller can fit the face's next
+        # size, and a lane drawn twice as large as the others reads as a highlight.
+        # Not to the bar, which could grow into its own next size.
+        spare = 0
+        if self.cfg.pixel:
+            spare = (area.height() - bar_height) % max(1, len(self.rows))
         self._root.setContentsMargins(
             area.left() - full.left(),
             area.top() - full.top(),
             full.right() - area.right(),
-            full.bottom() - area.bottom(),
+            full.bottom() - area.bottom() + spare,
         )
         height = area.height()
         self.header.setFixedHeight(bar_height)

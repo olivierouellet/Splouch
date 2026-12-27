@@ -411,6 +411,20 @@ def test_a_lane_stopped_by_the_board_keeps_the_clock(make_board, qt_app):
     assert board.rows[0].time_label.text() == clock
 
 
+def test_wall_rows_are_all_one_height(make_board, qt_app):
+    """256 by 128 leaves the six rows a pixel to share: it stays unlit under the
+    last lane, so no row is tall enough for the face's next size, and the bar
+    keeps its own height."""
+    board = make_board(lanes=6)
+    board.set_canvas((0, 0, 256, 128))
+    board.apply_update({f"lane_name{i}": "Nguyen An" for i in range(1, 7)})
+    _settle(qt_app)
+    assert len({row.height() for row in board.rows}) == 1
+    assert len({row.name_label.font().pixelSize() for row in board.rows}) == 1
+    assert board.header.height() == int(128 * 0.105)
+    assert board.header.height() + 6 * board.rows[0].height() == 127
+
+
 def test_the_app_hands_lane_times_to_the_board(qt_app, monkeypatch):
     from scoreboard.app import ScoreboardApp
     from scoreboard.client import ServerLink
