@@ -944,6 +944,7 @@ class Badge(QLabel):
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.at_top = at_top
         self._tint = "#ffffff"
+        self._cfg = Config()
         self.hide()
 
     def apply_theme(self, cfg: Config, tint: str, text: str | None = None):
@@ -953,6 +954,7 @@ class Badge(QLabel):
         read as punched out of the board rather than laid on it.
         """
         self._tint = tint
+        self._cfg = cfg
         colour = QColor(tint)
         self.setStyleSheet(
             f"color: {text or cfg.color('bg')};"
@@ -975,9 +977,7 @@ class Badge(QLabel):
         is exactly what an official still wants to read while the link is down.
         """
         width, height = area.width(), area.height()
-        font = self.font()
-        font.setPixelSize(max(1, int(height * 0.022)))
-        self.setFont(font)
+        self.setFont(self._cfg.sized(self.font(), height * 0.022, height * 0.11))
         self.adjustSize()
         pad_x, pad_y = int(width * 0.025), int(height * 0.006)
         w = self.sizeHint().width() + 2 * pad_x
@@ -1238,7 +1238,7 @@ class BoardWindow(QWidget):
         # No margins, no spacing: the cell weights are percentages of the whole bar,
         # and `.header_cell`'s own `6px 1vw` padding is applied per cell in
         # _scale_header so it stays proportional at 4K.
-        bar = QHBoxLayout(self.header)
+        bar = self._bar = QHBoxLayout(self.header)
         bar.setContentsMargins(0, 0, 0, 0)
         bar.setSpacing(0)
 
@@ -1709,6 +1709,7 @@ class BoardWindow(QWidget):
             self.wall_clock,
         ):
             widget.setContentsMargins(pad_x, pad_y, pad_x, pad_y)
+        self._fit_header_cells()
 
     def _sync_header_cells(self):
         """Give EVENT and HEAT one size — the smaller of what the two can take.
@@ -1773,6 +1774,11 @@ class BoardWindow(QWidget):
         bar_height = max(1, int(area.height() * _H_BAR))
         rows = (area.height() - bar_height) / max(1, len(self.rows))
         self._set_pixel(rows < _PIXEL_ROW)
+        if self.cfg.pixel:
+            # At least one line of the pixel face: 10.5% of a 64-pixel wall is a
+            # bar shorter than its own text, whatever room four lanes leave.
+            bar_height = max(bar_height, self.cfg.pixel_line())
+            rows = (area.height() - bar_height) / max(1, len(self.rows))
         self._root.setContentsMargins(
             area.left() - full.left(),
             area.top() - full.top(),
@@ -1791,13 +1797,15 @@ class BoardWindow(QWidget):
             if badge.isVisible():
                 badge.place(area, self.header.height())
         self.status_box.setGeometry(area)
-        self.waiting.set_max_px(max(1, int(height * 0.05)))
-        font = self.status.font()
-        font.setPixelSize(max(1, int(height * 0.055)))
-        self.status.setFont(font)
-        font = self.status_detail.font()
-        font.setPixelSize(max(1, int(height * 0.028)))
-        self.status_detail.setFont(font)
+        cfg = self.cfg
+        # On a wall the grid's step for a share of the canvas: the TV's 5% would be
+        # under one step on any wall, and the headline must still stand out.
+        waiting = cfg.pixel_px(height * 0.2) if cfg.pixel else int(height * 0.05)
+        self.waiting.set_max_px(max(1, waiting))
+        self.status.setFont(cfg.sized(self.status.font(), height * 0.055, height * 0.2))
+        self.status_detail.setFont(
+            cfg.sized(self.status_detail.font(), height * 0.028, height * 0.11)
+        )
         compact = self._too_narrow(area.width(), rows)
         widths = self._content_widths(area.width(), rows)
         for row in self.rows:
@@ -1825,6 +1833,10 @@ class BoardWindow(QWidget):
         grid = self.cfg.pixel_grid if self.cfg.pixel else 0
         for label in self.findChildren(FitLabel):
             label.set_pixel_grid(grid)
+        # On a wall every club at the row's size, cut at the column's edge without
+        # a `…`; on a TV a long club shrinks, as it always has.
+        for row in self.rows:
+            row.club_label.set_cut(self.cfg.pixel)
         # Out of the slide on a wall, back into it on a TV — see animated_cells.
         for row in self.rows:
             for cell in (row.time_label, row.delta_label, row.place_label):
@@ -2561,6 +2573,30 @@ class BoardWindow(QWidget):
         self._chrono_word = bool(text)
         self._style_chrono_font()
         self.chrono_label.setText(text)
+        self._fit_header_cells()
+
+    def _fit_header_cells(self):
+        """The header's shares (`_HW_*`) on a TV. On a wall the clock's cell is as
+        wide as what it shows — `0:00.0`, or a word such as SCHEDULE — at the bar's
+        size, and the event name takes the rest: the TV's 16% of 192 pixels cut
+        SCHEDULE to `SCH…`, and the pixel face cannot shrink to fit."""
+        if not self.cfg.pixel:
+            weights = (_HW_EVENT, _HW_HEAT, _HW_NAME, _HW_CHRONO, _HW_CLOCK)
+        else:
+            width = max(1, self.area().width())
+            font = QFont(self.chrono_label.font())
+            font.setPixelSize(self.cfg.pixel_px(self.header.height()))
+            metrics = QFontMetrics(font)
+            # Set the first time a word goes up; the bar is sized before that.
+            word = (
+                self.chrono_label.text() if getattr(self, "_chrono_word", False) else ""
+            )
+            pad = 2 * int(width * _HDR_PAD_X) + font.pixelSize()
+            chrono = max(metrics.horizontalAdvance(t) for t in ("0:00.0", word)) + pad
+            event = heat = width * _HW_EVENT // 100
+            weights = (event, heat, max(1, width - event - heat - chrono), chrono, 0)
+        for index, weight in enumerate(weights):
+            self._bar.setStretch(index, int(weight))
 
     def _style_chrono_font(self):
         word = getattr(self, "_chrono_word", False)

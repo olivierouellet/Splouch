@@ -277,8 +277,13 @@ class OperatorMenu(QWidget):
         from the geometry — never the other way round, or the panel sizes itself to
         its text and the text to the panel and the two settle somewhere tiny.
         """
-        width = max(1, int(self.width() * _W))
-        height = max(1, int(self.height() * (_H_BUSY if self._log else _H)))
+        # On a wall the panel is the whole canvas: a share of 96 pixels is rows
+        # shorter than the pixel face's smallest step.
+        pixel = self.cfg.pixel
+        share_w = 1.0 if pixel else _W
+        share_h = 1.0 if pixel else (_H_BUSY if self._log else _H)
+        width = max(1, int(self.width() * share_w))
+        height = max(1, int(self.height() * share_h))
         self.panel.setGeometry(
             (self.width() - width) // 2, (self.height() - height) // 2, width, height
         )
@@ -286,7 +291,7 @@ class OperatorMenu(QWidget):
         # Rows are sized off the *idle* height, so growing the panel for the output
         # does not also inflate the title and the entries — the extra room is the
         # output's, not everyone's.
-        unit = max(1, int(self.height() * _H))
+        unit = max(1, int(self.height() * (1.0 if pixel else _H)))
         pad = max(1, int(unit * 0.07))
         x, inner = pad, max(1, width - 2 * pad)
 
@@ -298,21 +303,20 @@ class OperatorMenu(QWidget):
                 return
             box = max(1, int(unit * row_h))
             widget.setGeometry(x, y, inner, box)
-            font = widget.font()
-            font.setPixelSize(max(1, int(box * _TEXT)))
-            widget.setFont(font)
+            widget.setFont(self.cfg.sized(widget.font(), box * _TEXT, box))
             y += box
 
         y = pad
+        # Bold on a TV; `sized` drops it on the pixel face, where it would smear.
         self.title.setFont(_bold(self.title.font()))
         place(self.title, _ROW_TITLE)
         # Three lines in one label, so it gets three rows' worth and a third of it
         # per line.
         box = max(1, int(unit * _ROW_STATUS))
         self.status.setGeometry(x, y, inner, box)
-        font = self.status.font()
-        font.setPixelSize(max(9, int(box / 3 * 0.72)))
-        self.status.setFont(font)
+        self.status.setFont(
+            self.cfg.sized(self.status.font(), max(9, int(box / 3 * 0.72)), box / 3)
+        )
         y += box + pad // 2
 
         for label in self.items:
@@ -325,9 +329,11 @@ class OperatorMenu(QWidget):
         if self._log and bottom - y > 8:
             self.output.setVisible(True)
             self.output.setGeometry(x, y, inner, bottom - y)
-            font = self.output.font()
-            font.setPixelSize(max(8, int(unit * 0.05)))
-            self.output.setFont(font)
+            self.output.setFont(
+                self.cfg.sized(
+                    self.output.font(), max(8, int(unit * 0.05)), unit * 0.08
+                )
+            )
         else:
             self.output.setVisible(False)
 

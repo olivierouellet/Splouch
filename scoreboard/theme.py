@@ -206,6 +206,15 @@ class Config:
         """The pixel face's grid: it is drawn only at multiples of this."""
         return PIXEL_FACES[self.pixel_face][1]
 
+    def pixel_line(self) -> int:
+        """The pixel face's line at its smallest step, ascent and descent: the
+        least height a row or the header bar can draw it in."""
+        from PySide6.QtGui import QFont, QFontMetrics
+
+        font = QFont(self.pixel_family)
+        font.setPixelSize(self.pixel_grid)
+        return QFontMetrics(font).height()
+
     def pixel_px(self, height: float) -> int:
         """The largest multiple of the grid whose line — ascent and descent — fits
         *height*, and never less than one step."""
@@ -219,6 +228,25 @@ class Config:
             if QFontMetrics(font).height() > height:
                 return size
             size += grid
+
+    def sized(self, font, smooth_px: float, height: float):
+        """*font* ready to draw text in a box *height* pixels tall: at *smooth_px*,
+        smoothed, on a TV; on the pixel face at its grid step for that height
+        (`pixel_px`), unsmoothed and never bold — a synthetic bold smears the very
+        strokes the face keeps whole. For the plain labels and painted text that
+        are not FitLabels: the status message, the badges, the menu, the Schedule."""
+        from PySide6.QtGui import QFont
+
+        font = QFont(font)
+        if self.pixel:
+            font.setFamily(self.pixel_family)
+            font.setBold(False)
+            font.setPixelSize(self.pixel_px(height))
+            font.setStyleStrategy(QFont.StyleStrategy.NoAntialias)
+        else:
+            font.setPixelSize(max(1, int(smooth_px)))
+            font.setStyleStrategy(QFont.StyleStrategy.PreferDefault)
+        return font
 
     @property
     def family(self) -> str:
