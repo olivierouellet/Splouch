@@ -137,6 +137,9 @@ _PIXEL_ROW = 32
 # On three columns the club gets a column of its own — not when alternating, the
 # club is then the time cell's — only while the name keeps this share of the width.
 _NAME_MIN = 0.45
+# Lanes on splits only (Settings → Displays → TVs → Lane times): while a swimmer
+# races, the last split stays up this long, then the lap count this long, in ms.
+_SPLIT_MS, _LAP_MS = 3000, 2000
 # The alternating time cell: how long each of time, gap and place stays up, in ms.
 # The time is what people came for, so it gets the longest.
 _PHASE_MS = (3000, 2000, 2000)
@@ -337,6 +340,11 @@ class LaneRow(QFrame):
         # (lane, name, club, time) in pixels on three columns, the board's
         # `_content_widths`; stretch factors, so only their ratio matters.
         self.three_widths = (6, 44, 16, 34)
+        # Settings → Displays → TVs → Lane times: on `splits` only the header's clock
+        # runs; a swimming lane shows its last split, frozen, and in turn its lap
+        # count (`_lap_turn`, which the board flips for every row at once).
+        self.splits = False
+        self._lap_turn = False
         self._phase = 0
         self._time_text = ""
         self._cell_kind = "time"
@@ -532,6 +540,18 @@ class LaneRow(QFrame):
         Without alternating it is always the time. Alternating, a lane with no time
         yet shows its club — the start list, before the start — and a finished one
         the gap or the place in their turn, its time when it has neither."""
+        if self.running:
+            # On splits only, back in the water after a split's hold. With a lap to
+            # turn to — laps on, and no diff column already showing it — the split
+            # and the lap in turn; without one the cell is empty until the next
+            # touch: the split stood for as long as the console held it.
+            own_column = self.delta_label.isVisibleTo(self)
+            lap = self.delta_label.text() if self._lap_shown and not own_column else ""
+            if not lap:
+                return "time", ""
+            if self._lap_turn:
+                return "lap", lap
+            return "time", self._time_text
         if not self.alternate:
             return "time", self._time_text
         if not self._time_text:
@@ -543,8 +563,9 @@ class LaneRow(QFrame):
         return "time", self._time_text
 
     def _paint_cell(self):
-        """Write the time cell, unless the race clock owns it (`running`)."""
-        if self.running:
+        """Write the time cell, unless the race clock owns it (`running`, and the
+        lane times are not on splits only)."""
+        if self.running and not self.splits:
             return
         kind, text = self._cell_content()
         if kind != self._cell_kind:
@@ -557,6 +578,8 @@ class LaneRow(QFrame):
             if kind == "gap":
                 better = self._delta_better
                 self._style_time(cfg.color("delta_better" if better else "delta_worse"))
+            elif kind == "lap":  # the header's accent blue, as the lap column has it
+                self._style_time(cfg.color("header_label"))
             elif kind in ("club", "place"):
                 self._style_time(cfg.color("row_text"))
             elif self._time_anim is None:
@@ -566,7 +589,27 @@ class LaneRow(QFrame):
     def time_text(self) -> str:
         """The lane's time: the clock while it runs, else its own, whatever an
         alternating cell is showing."""
-        return self.time_label.text() if self.running else self._time_text
+        if self.running and not self.splits:
+            return self.time_label.text()
+        return self._time_text
+
+    def set_splits(self, splits: bool):
+        """Lane times on splits only, or on the running clock."""
+        splits = bool(splits)
+        if splits != self.splits:
+            self.splits = splits
+            self._cell_kind = ""
+            if self.running:
+                self._style_time(
+                    _TIME_RUNNING if not splits else self.cfg.color("time")
+                )
+            self._paint_cell()
+
+    def set_lap_turn(self, turn: bool):
+        """Whether a swimming lane on splits only shows its lap count now."""
+        self._lap_turn = bool(turn)
+        if self.running and self.splits:
+            self._paint_cell()
 
     def animated_cells(self):
         """(widget, weight) for the columns that slide in at race start — none in
@@ -788,7 +831,11 @@ class LaneRow(QFrame):
         split locks. Without it a live clock and a frozen lap look identical.
         """
         was, self.running = self.running, bool(running)
-        if self.running:
+        if self.running and self.splits:
+            # No clock in the lane: whatever split it has, in the time colour.
+            self._stop_time_flash()
+            self._paint_cell()
+        elif self.running:
             self._stop_time_flash()
             if self._cell_kind != "time":
                 self._cell_kind = "time"
@@ -796,8 +843,10 @@ class LaneRow(QFrame):
             self._style_time(_TIME_RUNNING)
         elif was:
             # Frozen where the clock left it, until the console's own time for the
-            # lane arrives — what `stop_clock` promises.
-            self._time_text = self.time_label.text()
+            # lane arrives — what `stop_clock` promises. On splits only the lane
+            # already holds its own time, and the cell may be showing a lap.
+            if not self.splits:
+                self._time_text = self.time_label.text()
             self._flash_time()
             self._paint_cell()
 
@@ -905,7 +954,8 @@ class LaneRow(QFrame):
         self.club_label.setText(snapshot.get(f"lane_club{i}", ""))
         # A running lane's time is driven by the ticker; writing `lane_time<i>`
         # here would stamp the last split back over the live clock on every frame.
-        if not self.running:
+        # On splits only the lane shows its last split even while it swims.
+        if not self.running or self.splits:
             self._time_text = snapshot.get(f"lane_time{i}", "")
 
         # The delta cell, then the lap that may be standing in for it. `set_lap`
@@ -944,6 +994,7 @@ class Badge(QLabel):
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.at_top = at_top
         self._tint = "#ffffff"
+        self._cfg = Config()
         self.hide()
 
     def apply_theme(self, cfg: Config, tint: str, text: str | None = None):
@@ -953,6 +1004,7 @@ class Badge(QLabel):
         read as punched out of the board rather than laid on it.
         """
         self._tint = tint
+        self._cfg = cfg
         colour = QColor(tint)
         self.setStyleSheet(
             f"color: {text or cfg.color('bg')};"
@@ -975,9 +1027,7 @@ class Badge(QLabel):
         is exactly what an official still wants to read while the link is down.
         """
         width, height = area.width(), area.height()
-        font = self.font()
-        font.setPixelSize(max(1, int(height * 0.022)))
-        self.setFont(font)
+        self.setFont(self._cfg.sized(self.font(), height * 0.022, height * 0.11))
         self.adjustSize()
         pad_x, pad_y = int(width * 0.025), int(height * 0.006)
         w = self.sizeHint().width() + 2 * pad_x
@@ -1238,7 +1288,7 @@ class BoardWindow(QWidget):
         # No margins, no spacing: the cell weights are percentages of the whole bar,
         # and `.header_cell`'s own `6px 1vw` padding is applied per cell in
         # _scale_header so it stays proportional at 4K.
-        bar = QHBoxLayout(self.header)
+        bar = self._bar = QHBoxLayout(self.header)
         bar.setContentsMargins(0, 0, 0, 0)
         bar.setSpacing(0)
 
@@ -1301,6 +1351,13 @@ class BoardWindow(QWidget):
         self.alternate = False
         self.club_column = True
         self.name_style = "off"
+        # Lane times on splits only, and the timer that turns every swimming lane
+        # between its split and its lap count together.
+        self.splits = False
+        self._lap_turn = False
+        self._lap_timer = QTimer(self)
+        self._lap_timer.setSingleShot(True)
+        self._lap_timer.timeout.connect(self._next_lap_turn)
         self._phase = 0
         self._phase_timer = QTimer(self)
         self._phase_timer.setSingleShot(True)
@@ -1709,6 +1766,7 @@ class BoardWindow(QWidget):
             self.wall_clock,
         ):
             widget.setContentsMargins(pad_x, pad_y, pad_x, pad_y)
+        self._fit_header_cells()
 
     def _sync_header_cells(self):
         """Give EVENT and HEAT one size — the smaller of what the two can take.
@@ -1773,6 +1831,11 @@ class BoardWindow(QWidget):
         bar_height = max(1, int(area.height() * _H_BAR))
         rows = (area.height() - bar_height) / max(1, len(self.rows))
         self._set_pixel(rows < _PIXEL_ROW)
+        if self.cfg.pixel:
+            # At least one line of the pixel face: 10.5% of a 64-pixel wall is a
+            # bar shorter than its own text, whatever room four lanes leave.
+            bar_height = max(bar_height, self.cfg.pixel_line())
+            rows = (area.height() - bar_height) / max(1, len(self.rows))
         self._root.setContentsMargins(
             area.left() - full.left(),
             area.top() - full.top(),
@@ -1791,13 +1854,15 @@ class BoardWindow(QWidget):
             if badge.isVisible():
                 badge.place(area, self.header.height())
         self.status_box.setGeometry(area)
-        self.waiting.set_max_px(max(1, int(height * 0.05)))
-        font = self.status.font()
-        font.setPixelSize(max(1, int(height * 0.055)))
-        self.status.setFont(font)
-        font = self.status_detail.font()
-        font.setPixelSize(max(1, int(height * 0.028)))
-        self.status_detail.setFont(font)
+        cfg = self.cfg
+        # On a wall the grid's step for a share of the canvas: the TV's 5% would be
+        # under one step on any wall, and the headline must still stand out.
+        waiting = cfg.pixel_px(height * 0.2) if cfg.pixel else int(height * 0.05)
+        self.waiting.set_max_px(max(1, waiting))
+        self.status.setFont(cfg.sized(self.status.font(), height * 0.055, height * 0.2))
+        self.status_detail.setFont(
+            cfg.sized(self.status_detail.font(), height * 0.028, height * 0.11)
+        )
         compact = self._too_narrow(area.width(), rows)
         widths = self._content_widths(area.width(), rows)
         for row in self.rows:
@@ -1825,6 +1890,10 @@ class BoardWindow(QWidget):
         grid = self.cfg.pixel_grid if self.cfg.pixel else 0
         for label in self.findChildren(FitLabel):
             label.set_pixel_grid(grid)
+        # On a wall every club at the row's size, cut at the column's edge without
+        # a `…`; on a TV a long club shrinks, as it always has.
+        for row in self.rows:
+            row.club_label.set_cut(self.cfg.pixel)
         # Out of the slide on a wall, back into it on a TV — see animated_cells.
         for row in self.rows:
             for cell in (row.time_label, row.delta_label, row.place_label):
@@ -1912,6 +1981,29 @@ class BoardWindow(QWidget):
         self.name_style = style
         for row in self.rows:
             row.set_name_style(style)
+
+    def set_lane_times(self, mode: str):
+        """Settings → Displays → TVs → Lane times: `running`, a clock in every
+        swimming lane as the browser board has it, or `splits`, the header's clock
+        alone and each lane its last split, turning with its lap count."""
+        splits = mode == "splits"
+        if splits == self.splits:
+            return
+        self.splits = splits
+        self._lap_turn = False
+        for row in self.rows:
+            row.set_splits(splits)
+            row.set_lap_turn(False)
+        if splits:
+            self._lap_timer.start(_SPLIT_MS)
+        else:
+            self._lap_timer.stop()
+
+    def _next_lap_turn(self):
+        self._lap_turn = not self._lap_turn
+        for row in self.rows:
+            row.set_lap_turn(self._lap_turn)
+        self._lap_timer.start(_LAP_MS if self._lap_turn else _SPLIT_MS)
 
     def set_alternate(self, alternate: bool):
         """Settings → Displays → TVs → Time column: the club, gap and place in turn
@@ -2324,7 +2416,7 @@ class BoardWindow(QWidget):
         text = fmt_clock(self._clock_base + elapsed, tenths=True)
         self.chrono_label.setText(text)
         for row in self.rows:
-            if row.running:
+            if row.running and not row.splits:
                 row.time_label.setText(text)
 
     def _sync_clock(self):
@@ -2561,6 +2653,30 @@ class BoardWindow(QWidget):
         self._chrono_word = bool(text)
         self._style_chrono_font()
         self.chrono_label.setText(text)
+        self._fit_header_cells()
+
+    def _fit_header_cells(self):
+        """The header's shares (`_HW_*`) on a TV. On a wall the clock's cell is as
+        wide as what it shows — `0:00.0`, or a word such as SCHEDULE — at the bar's
+        size, and the event name takes the rest: the TV's 16% of 192 pixels cut
+        SCHEDULE to `SCH…`, and the pixel face cannot shrink to fit."""
+        if not self.cfg.pixel:
+            weights = (_HW_EVENT, _HW_HEAT, _HW_NAME, _HW_CHRONO, _HW_CLOCK)
+        else:
+            width = max(1, self.area().width())
+            font = QFont(self.chrono_label.font())
+            font.setPixelSize(self.cfg.pixel_px(self.header.height()))
+            metrics = QFontMetrics(font)
+            # Set the first time a word goes up; the bar is sized before that.
+            word = (
+                self.chrono_label.text() if getattr(self, "_chrono_word", False) else ""
+            )
+            pad = 2 * int(width * _HDR_PAD_X) + font.pixelSize()
+            chrono = max(metrics.horizontalAdvance(t) for t in ("0:00.0", word)) + pad
+            event = heat = width * _HW_EVENT // 100
+            weights = (event, heat, max(1, width - event - heat - chrono), chrono, 0)
+        for index, weight in enumerate(weights):
+            self._bar.setStretch(index, int(weight))
 
     def _style_chrono_font(self):
         word = getattr(self, "_chrono_word", False)

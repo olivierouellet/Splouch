@@ -83,7 +83,7 @@ same reason.
 | `reset` | `{}` | what is on the board is stale — clear it (§2.2) |
 | `reload` | `{}` | settings/theme changed — client should re-fetch config and redraw |
 | `update` | `{ "target": "<ref>" }` | move to *ref* and restart (native clients only) |
-| `display_view` | `{ "view": "live"\|"results"\|"next"\|"schedule", "ready": bool, "lane_direction": "up"\|"down", "results_sort": "lane"\|"place", "event_name": "long"\|"short", "alternate": "off"\|"on", "pixel_font": "silkscreen"\|"tiny5"\|"pixelify", "short_names": "off"\|"first"\|"last", "canvas": { "x", "y", "width", "height" }\|null }` | to one TV only: what to show and how; sent after `register` and on every change (native clients only) |
+| `display_view` | `{ "view": "live"\|"results"\|"next"\|"schedule", "ready": bool, "lane_direction": "up"\|"down", "results_sort": "lane"\|"place", "event_name": "long"\|"short", "alternate": "off"\|"on", "pixel_font": "silkscreen"\|"tiny5"\|"pixelify", "short_names": "off"\|"first"\|"last", "lane_times": "running"\|"splits", "canvas": { "x", "y", "width", "height" }\|null }` | to one TV only: what to show and how; sent after `register` and on every change (native clients only) |
 | `identify` | `{ "active": bool, "seconds"?: int }` | to one TV only: turn the wall clock green for *seconds*, or stop early (native clients only) |
 
 #### 2.1 `meet_live`
@@ -216,6 +216,12 @@ row is shrunk, as it always was. `first` cuts the first name to initials
 (`J. Tremblay`, `M-È Côté`) and `last` the last name (`Julie T.`), from
 `lane_first<i>` (§5.1); a name with no first name on its own — a relay, a Hytek
 CSV meet — is shrunk.
+
+`lane_times` is the TV's too, and starts `running`: the race clock runs in every
+swimming lane, as on the browser board. `splits` leaves the header's clock the only
+one running: a lane shows its split (`lane_time<i>`) while the console holds it,
+then — where laps are counted and there is no diff column to show them — its split
+and its lap count in turn until the next touch, or nothing.
 
 `canvas` is the part of the TV's screen the board draws in, in pixels of its own
 output: `null` for the whole screen, which every TV starts on. It is for an LED wall,
@@ -1221,6 +1227,10 @@ can tell the console has stopped talking to it. Faces, both palettes: `family`
   `update_scoreboard`, `next_heats` (§5.3) and the results body, and `event_name` in
   `display_view` (§3), set per TV under Displays → TVs, `short` unless set otherwise.
   A client that ignores both shows the long name, as before.
+
+- **Added since v2, additive**: `lane_times` in `display_view` (§3), `running` or
+  `splits`: whether a TV runs the race clock in each swimming lane or shows its last
+  split. A client that ignores it runs the clock, as before.
 
 - **Added since v2, additive**: `lane_first<i>` beside `lane_name<i>` (§5.1), and
   `first` in each lane of the results body (§5.2) and of `next_heats` (§5.3): the

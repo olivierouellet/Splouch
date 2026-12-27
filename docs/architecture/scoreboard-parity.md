@@ -245,12 +245,23 @@ multiples of its grid with no smoothing, the header shortens `EV`/`HT` to a blue
 and drops its lines and the wall clock, and the column switches measure the time and the
 club at the pixel size the row gives them: a club that does not fit loses its column to the
 name rather than being cut. A smooth font at 5px smears into grey on an LED wall; this lights whole
-LEDs. Eight lanes need at least about 10px rows, so a wall of 96 pixels or more. Nothing
+LEDs. Eight lanes need 90 pixels of height in Silkscreen (docs/led-walls.md has every font and lane count). Nothing
 slides open at the start on a wall either: a 500ms slide moves in whole-LED jumps.
 
 Short names are Qt only too. A TV set to shorten (`display_view` → `short_names`) draws
 `J. Tremblay` or `Julie T.` in place of a name too long for its row at full size, from
 `lane_first<i>`; `/live` always shrinks the whole name.
+
+*Lane times → Splits only* is Qt only too (`display_view` → `lane_times`). Only the header's
+clock runs; a lane shows its split while the console holds it, then its split and its lap
+count in turn (the lap in the header's blue) where no diff column shows the lap, or nothing
+until the next touch. `/live` always runs the clock in every lane.
+
+On a wall every other text the board draws takes the pixel face too: the waiting line, the
+status message, both badges, the operator menu (on the whole canvas), the carousel title
+and the Schedule, whose lines are one pixel-face line each. Clubs are cut at their column's
+edge without a `…` rather than shrunk; the header's clock cell is as wide as what it shows,
+and the header bar at least one pixel-face line tall.
 
 | Padding | `/live` | Qt board | Status |
 | --- | --- | --- | --- |

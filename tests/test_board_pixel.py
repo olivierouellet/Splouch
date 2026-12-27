@@ -189,7 +189,7 @@ def test_the_header_says_e_and_h_and_drops_the_clock(board, qt_app, size):
 
 def test_no_letter_when_it_does_not_fit(board, qt_app):
     board.apply_update({"current_event": "1234", "current_heat": "3"})
-    board.set_canvas((0, 0, 192, 96))
+    board.set_canvas((0, 0, 208, 96))
     _settle(qt_app)
     assert board.event_cell.label.text() == ""
     assert board.event_cell.value.displayed_text() == "1234"

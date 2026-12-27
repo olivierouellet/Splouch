@@ -126,6 +126,8 @@ class SplashOverlay(QWidget):
             self._effects.append(effect)
 
         self.title = FitLabel(cfg.meet_title, parent=self)
+        # Qt's own face on a TV, as it always was; the pixel face on a wall.
+        self._title_family = self.title.font().family()
         self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.title.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 
@@ -159,7 +161,9 @@ class SplashOverlay(QWidget):
         self.title.setStyleSheet(
             f"color: {cfg.color('header_value')}; background: transparent;"
         )
-        self.title.setFont(self.title.font())
+        font = self.title.font()
+        font.setFamily(cfg.pixel_family if cfg.pixel else self._title_family)
+        self.title.setFont(font)
         self._timer.setInterval(cfg.carousel_interval * 1000)
 
         if names_changed or not self._pixmaps:

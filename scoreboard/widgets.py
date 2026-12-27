@@ -12,6 +12,15 @@ from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import QLabel
 
 
+def cut_to(text: str, metrics: QFontMetrics, width: int) -> str:
+    """The longest start of *text* that fits *width*, with no ellipsis: `ROUGE`
+    in a four-letter column is `ROUG`. A club code is read as letters, and a dot
+    would take the room of one of them."""
+    while text and metrics.horizontalAdvance(text) > width:
+        text = text[:-1]
+    return text.rstrip()
+
+
 def floor_px(min_px: int, max_px: int) -> int:
     """The smallest size text may shrink to before it is elided: *min_px*, or
     half the ceiling when that is smaller — on a TV always *min_px*, on an LED
@@ -41,6 +50,8 @@ class FitLabel(QLabel):
         # A shorter form of the text, drawn instead when the full one does not fit
         # at the ceiling — see set_shorter.
         self._short = ""
+        # Cut at the edge, at the ceiling, instead of shrinking — see set_cut.
+        self._cut = False
         # What the caller asked for. The vertical pair is ours to adjust — see
         # _cap_shift — so the two are kept apart rather than read back off the widget.
         self._margins = (0, 0, 0, 0)
@@ -69,6 +80,13 @@ class FitLabel(QLabel):
         text = text or ""
         if text != self._short:
             self._short = text
+            self._refit()
+
+    def set_cut(self, cut: bool):
+        """Draw at the ceiling and cut what does not fit, with no `…`, instead of
+        shrinking: every club on a wall at the row's size, `ROUGE` as `ROUG`."""
+        if bool(cut) != self._cut:
+            self._cut = bool(cut)
             self._refit()
 
     def _sizes(self) -> tuple[int, int, int]:
@@ -184,6 +202,11 @@ class FitLabel(QLabel):
             super().setFont(font)
             self._apply_margins()
             super().setText(text)
+            return
+        if self._cut:
+            super().setFont(font)
+            self._apply_margins()
+            super().setText(cut_to(text, QFontMetrics(font), avail) or text[:1])
             return
         if self._short:
             # Too long at full size: the shorter form, at full size if it fits there

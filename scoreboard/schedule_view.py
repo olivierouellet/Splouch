@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QWidget
 
 from . import schedule
 from .theme import Config
+from .widgets import cut_to
 
 # Shares of a swimmer's line: lane, name, club, seed time.
 _W_LANE, _W_NAME, _W_CLUB, _W_SEED = 0.07, 0.48, 0.27, 0.18
@@ -40,6 +41,15 @@ class ScheduleView(QWidget):
         self.update()
 
     def line_count(self) -> int:
+        """How many lines the screen is cut into. On a wall, as many as the pixel
+        face's smallest step fits — the TV's 20 would be 4-pixel lines on a
+        96-pixel wall — and never fewer than one whole heat."""
+        if self.cfg.pixel:
+            from PySide6.QtGui import QFontMetrics
+
+            font = self.cfg.sized(QFont(self.cfg.family), 1, 0)
+            fits = int(self.height() / max(1, QFontMetrics(font).height()))
+            return max(self.cfg.num_lanes + 1, fits)
         return schedule.lines_for(self.cfg.num_lanes)
 
     def lines(self) -> list:
@@ -48,17 +58,15 @@ class ScheduleView(QWidget):
     def paintEvent(self, event):
         cfg = self.cfg
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+        # Smoothed on a TV; on a wall the pixel face lights whole LEDs or none.
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, not cfg.pixel)
         painter.fillRect(self.rect(), QColor(cfg.color("bg")))
         line_h = self.height() / self.line_count()
         pad = int(self.width() * _PAD)
         px = max(1, int(line_h * _FONT))
-        text_font = QFont(cfg.family)
-        text_font.setPixelSize(px)
-        time_font = QFont(cfg.timing_family)
-        time_font.setPixelSize(px)
-        small = QFont(cfg.family)
-        small.setPixelSize(max(1, int(px * 0.85)))
+        text_font = cfg.sized(QFont(cfg.family), px, line_h)
+        time_font = cfg.sized(QFont(cfg.timing_family), px, line_h)
+        small = cfg.sized(QFont(cfg.family), max(1, int(px * 0.85)), line_h)
         top = 0.0
         for kind, item, index in self.lines():
             rect = QRect(0, int(top), self.width(), int(top + line_h) - int(top))
@@ -74,10 +82,12 @@ class ScheduleView(QWidget):
             top += line_h
         painter.end()
 
-    def _text(self, painter, rect, text, font, colour, align, elide=True):
+    def _text(self, painter, rect, text, font, colour, align, elide=True, cut=False):
         painter.setFont(font)
         painter.setPen(QColor(colour))
-        if elide:
+        if cut:  # a club on a wall: cut at the edge, no `…` — see widgets.cut_to
+            text = cut_to(text, QFontMetrics(font), max(0, rect.width()))
+        elif elide:
             text = QFontMetrics(font).elidedText(
                 text, Qt.TextElideMode.ElideRight, max(0, rect.width())
             )
@@ -132,6 +142,18 @@ class ScheduleView(QWidget):
             left,
         )
 
+    def _pixel_widths(self, width, font, small, time_font):
+        """On a wall, (lane, name, club, seed) in pixels: the lane, club and seed
+        as wide as `00`, `0000` and `00:00.00` with a gap, the name the rest — the
+        TV's shares cut a 192-pixel wall's seed times to `01:0…`. None on a TV."""
+        if not self.cfg.pixel:
+            return None
+        gap = max(2, font.pixelSize() // 2)
+        lane = QFontMetrics(font).horizontalAdvance("00") + gap
+        club = QFontMetrics(small).horizontalAdvance("0000") + gap
+        seed = QFontMetrics(time_font).horizontalAdvance("00:00.00") + gap
+        return lane, max(1, width - lane - club - seed), club, seed
+
     def _paint_lane(self, painter, rect, lane, font, small, time_font):
         cfg = self.cfg
         width = rect.width()
@@ -166,8 +188,9 @@ class ScheduleView(QWidget):
                 _W_SEED,
             ),
         )
-        for text, cell_font, colour, align, share in cells:
-            cell_w = int(width * share)
+        widths = self._pixel_widths(width, font, small, time_font)
+        for index, (text, cell_font, colour, align, share) in enumerate(cells):
+            cell_w = widths[index] if widths else int(width * share)
             self._text(
                 painter,
                 QRect(x, rect.top(), cell_w, rect.height()),
@@ -175,5 +198,6 @@ class ScheduleView(QWidget):
                 cell_font,
                 cfg.color(colour),
                 align,
+                cut=cfg.pixel and colour == "schedule_club",
             )
             x += cell_w
