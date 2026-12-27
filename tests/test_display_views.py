@@ -95,6 +95,7 @@ def test_a_new_tv_starts_live(server):
             "alternate": "off",
             "pixel_font": "silkscreen",
             "short_names": "off",
+            "lane_times": "running",
             "canvas": None,
         },
     }

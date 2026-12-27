@@ -755,7 +755,10 @@ start: a 500ms slide moves in whole-LED jumps.
 Every other text on a wall takes the pixel face too, through `Config.sized`: the
 status message, the badges, the operator menu, the Schedule; the waiting line and
 the carousel title are FitLabels already on the grid. Clubs are cut at the edge,
-not shrunk (`FitLabel.set_cut`).
+not shrunk (`FitLabel.set_cut`). *Lane times → Splits only* (`display_view` →
+`lane_times`) stops the lane clocks: a lane shows its split while the console holds
+it, then the split and its lap count in turn where no diff column shows the lap, or
+nothing until the next touch (`LaneRow.splits`).
 
 How tall a wall must be for a given number of lanes is in
 [docs/led-walls.md](../docs/led-walls.md): eight lanes need 90 pixels in Silkscreen.

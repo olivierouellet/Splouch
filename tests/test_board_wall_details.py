@@ -1,19 +1,53 @@
-"""The rest of the board on an LED wall.
+"""The rest of the board on an LED wall, and lanes on splits only.
 
 On a wall every text takes the pixel face — the status message, the badges, the
 operator menu, the carousel title, the Schedule — clubs are cut at their
 column's edge without a `…`, the header's clock cell fits SCHEDULE, and the
 header bar is at least one line tall, which is what lets four lanes fit 50
-pixels (docs/led-walls.md has the table this file checks). Qt tests skip without
-PySide6.
+pixels (docs/led-walls.md has the table this file checks). Settings → Displays →
+TVs → Lane times → Splits only (`display_view` → `lane_times`) leaves the
+header's clock the only one running. Qt tests skip without PySide6.
 """
 
+import asyncio
 import os
 import re
 
 import pytest
 
+import state
+from routes import displays
+from test_display_views import ID_A, _connect, server  # noqa: F401 — the fixture
+
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _set_option(key, value):
+    return asyncio.run(
+        displays.route_display_option(
+            displays.OptionBody(device_id=ID_A, key=key, value=value)
+        )
+    )
+
+
+def test_a_new_tv_runs_its_lane_clocks(server):  # noqa: F811
+    ws = _connect()
+    assert ws.sent[0]["data"]["lane_times"] == "running"
+
+
+def test_splits_only_reaches_the_tv(server):  # noqa: F811
+    ws = _connect()
+    ws.sent.clear()
+    assert _set_option("lane_times", "splits") == {"ok": True}
+    assert ws.sent[0]["data"]["lane_times"] == "splits"
+    assert _set_option("lane_times", "stopped").status_code == 409
+
+
+@pytest.mark.parametrize("code", ["en", "fr", "es"])
+def test_the_lane_times_choice_is_translated(code):
+    strings = state.settings_strings(code)
+    for key in ("tvs_lane_times", "tvs_lane_running", "tvs_lane_splits"):
+        assert strings.get(key), f"{code} missing {key}"
 
 
 def test_cut_to_drops_letters_not_adds_dots(qt_app):
@@ -196,3 +230,135 @@ def test_the_height_table_in_the_docs_is_the_boards(qt_app):
         assert row, f"no row for {names[face]}"
         documented = [int(cell) for cell in row.group(1).split("|")]
         assert documented == [_min_height(cfg, n, 1) for n in (4, 6, 8, 10, 12)]
+
+
+# ── Lane times: splits only ────────────────────────────────────────────────────
+
+RACE = {
+    "current_event": "12",
+    "expected_splits": 8,
+    "split_step": 1,
+    "lane_name1": "Roy",
+    "lane_name2": "Lee",
+}
+SPLIT = {
+    "running_time": "1:12.30",
+    "lane_running1": True,
+    "lane_time1": "1:08.41",
+    "lane_splits1": 5,
+}
+
+
+def test_only_the_header_clock_runs(make_board, qt_app):
+    board = make_board(show_laps=True)
+    board.set_lane_times("splits")
+    board.apply_update(RACE)
+    board.apply_update(SPLIT)
+    board._tick_clock()
+    _settle(qt_app)
+    assert board.chrono_label.text()
+    assert board.rows[0].time_label.text() != board.chrono_label.text()
+    board.apply_update({"lane_running1": False, "lane_time1": "1:08.41"})
+    assert board.rows[0].time_label.text() == "1:08.41", "the split, held"
+    assert board.cfg.color("time") in board.rows[0].time_label.styleSheet()
+
+
+def test_a_running_board_is_unchanged(make_board, qt_app):
+    board = make_board(show_laps=True)
+    board.apply_update(RACE)
+    board.apply_update(SPLIT)
+    board._tick_clock()
+    assert board.rows[0].time_label.text() == board.chrono_label.text()
+
+
+def test_the_split_turns_with_the_lap_without_a_diff_column(make_board, qt_app):
+    board = make_board(show_laps=True)
+    board.set_canvas((0, 0, 192, 96))
+    board.set_lane_times("splits")
+    board.apply_update(RACE)
+    board.apply_update(SPLIT)
+    _settle(qt_app)
+    assert board.compact
+    cell = board.rows[0].time_label
+    assert cell.text() == "1:08.41"
+    board._next_lap_turn()
+    assert cell.text() == "5"
+    assert board.cfg.color("header_label") in cell.styleSheet(), "the lap in blue"
+    board._next_lap_turn()
+    assert cell.text() == "1:08.41"
+
+
+def test_six_columns_keep_the_lap_in_its_own_column(make_board, qt_app):
+    """The lap has its column: the time cell does not repeat it, and is empty
+    between splits."""
+    board = make_board(show_laps=True)
+    board.set_lane_times("splits")
+    board.apply_update(RACE)
+    board.apply_update(SPLIT)
+    board.set_columns_visible(True, animate=False)
+    board._next_lap_turn()
+    _settle(qt_app)
+    assert board.rows[0].time_label.text() == ""
+    assert board.rows[0].delta_label.text() == "5"
+
+
+def test_laps_off_the_split_stands_for_its_hold_only(make_board, qt_app):
+    """The console holds the split (`lane_running` false), then the lane swims
+    on: the cell is empty until the next touch."""
+    board = make_board(show_laps=False)
+    board.set_canvas((0, 0, 192, 96))
+    board.set_lane_times("splits")
+    board.apply_update(RACE)
+    board.apply_update({"running_time": "5.00", "lane_running1": True})
+    _settle(qt_app)
+    cell = board.rows[0].time_label
+    assert cell.text() == ""
+    board.apply_update({"lane_running1": False, "lane_time1": "28.41"})
+    assert cell.text() == "28.41", "held"
+    board.apply_update({"lane_running1": True, "running_time": "30.00"})
+    board._tick_clock()
+    assert cell.text() == "", "swimming on"
+    board.apply_update({"lane_running1": False, "lane_time1": "58.90"})
+    assert cell.text() == "58.90"
+
+
+def test_a_finished_lane_keeps_its_time(make_board, qt_app):
+    board = make_board(show_laps=True)
+    board.set_canvas((0, 0, 192, 96))
+    board.set_lane_times("splits")
+    board.apply_update(RACE)
+    board.apply_update(SPLIT)
+    board._next_lap_turn()
+    board.apply_update(
+        {"lane_running1": False, "lane_time1": "2:21.50", "lane_place1": "1"}
+    )
+    _settle(qt_app)
+    assert board.rows[0].time_label.text() == "2:21.50"
+    assert board.rows[0].time_text() == "2:21.50", "not the lap it was showing"
+
+
+def test_the_lap_timer_runs_only_on_splits(make_board):
+    from scoreboard.board import _LAP_MS, _SPLIT_MS
+
+    board = make_board()
+    assert not board._lap_timer.isActive()
+    board.set_lane_times("splits")
+    assert board._lap_timer.interval() == _SPLIT_MS
+    board._next_lap_turn()
+    assert board._lap_timer.interval() == _LAP_MS
+    board.set_lane_times("running")
+    assert not board._lap_timer.isActive()
+
+
+def test_the_app_hands_lane_times_to_the_board(qt_app, monkeypatch):
+    from scoreboard.app import ScoreboardApp
+    from scoreboard.client import ServerLink
+
+    monkeypatch.setattr(ServerLink, "start", lambda self: None)
+    app = ScoreboardApp("http://127.0.0.1:1", fullscreen=False)
+    try:
+        app._on_frame("display_view", {"view": "live", "lane_times": "splits"})
+        assert app.window.splits
+        assert app.window.rows[0].splits
+    finally:
+        app.link.stop()

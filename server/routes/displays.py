@@ -48,6 +48,10 @@ OPTIONS = {
     # A name too long for its row: kept whole and shrunk ('off'), or with the first
     # name or the last name cut to initials. No pool setting: every TV starts off.
     "short_names": ("off", "first", "last"),
+    # A swimming lane's time cell: the race clock running in it, as the browser
+    # board has it, or only its last split — the header's clock alone running —
+    # turning with its lap count. No pool setting: every TV starts running.
+    "lane_times": ("running", "splits"),
 }
 # A TV's canvas: the rectangle of its screen the board draws in, for an LED wall
 # whose sending card shows one part of the HDMI picture. Pixels of the TV's own
@@ -82,8 +86,8 @@ def available_views() -> list[str]:
 
 def _pool_default(key: str) -> str:
     """The pool's value for an option, from Displays → Appearance. The event name,
-    the time cell, the LED font and short names have none there: a TV starts short,
-    not alternating, on Silkscreen, with names whole."""
+    the time cell, the LED font, short names and lane times have none there: a TV
+    starts short, not alternating, on Silkscreen, with names whole and running."""
     if key == "event_name":
         return "short"
     if key == "alternate":
@@ -92,6 +96,8 @@ def _pool_default(key: str) -> str:
         return "silkscreen"
     if key == "short_names":
         return "off"
+    if key == "lane_times":
+        return "running"
     source = "board_lane_direction" if key == "lane_direction" else key
     value = state.settings.get(source, OPTIONS[key][0])
     return value if value in OPTIONS[key] else OPTIONS[key][0]

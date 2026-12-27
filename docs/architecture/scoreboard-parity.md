@@ -252,6 +252,11 @@ Short names are Qt only too. A TV set to shorten (`display_view` → `short_name
 `J. Tremblay` or `Julie T.` in place of a name too long for its row at full size, from
 `lane_first<i>`; `/live` always shrinks the whole name.
 
+*Lane times → Splits only* is Qt only too (`display_view` → `lane_times`). Only the header's
+clock runs; a lane shows its split while the console holds it, then its split and its lap
+count in turn (the lap in the header's blue) where no diff column shows the lap, or nothing
+until the next touch. `/live` always runs the clock in every lane.
+
 On a wall every other text the board draws takes the pixel face too: the waiting line, the
 status message, both badges, the operator menu (on the whole canvas), the carousel title
 and the Schedule, whose lines are one pixel-face line each. Clubs are cut at their column's
