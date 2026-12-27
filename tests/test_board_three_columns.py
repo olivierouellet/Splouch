@@ -103,7 +103,6 @@ def test_a_narrow_wall_takes_three_columns(board, qt_app, size):
     assert not row.club_label.isVisible()
     assert not row.delta_label.isVisible()
     assert not row.place_label.isVisible()
-    assert row.time_label.width() > size[0] * 0.3, "the time takes the room"
 
 
 def test_a_wide_enough_wall_keeps_six(board, qt_app):
@@ -241,3 +240,18 @@ def test_the_app_hands_alternating_to_the_board(qt_app, monkeypatch):
         assert not app.window.alternate
     finally:
         app.link.stop()
+
+
+@pytest.mark.parametrize("size", [(192, 96), (384, 192)])
+def test_the_time_cell_is_as_wide_as_a_time(board, qt_app, size):
+    """Sized to `00:00.00` at the row's size, not a share: a 1500 m time fits,
+    and the rest of the width is the name's."""
+    from PySide6.QtGui import QFontMetrics
+
+    board.set_canvas((0, 0, *size))
+    board.apply_update({**START_LIST, "lane_time1": "15:21.34"})
+    _settle(qt_app)
+    time = board.rows[0].time_label
+    assert time.displayed_text() == "15:21.34"
+    used = QFontMetrics(time.font()).horizontalAdvance("15:21.34")
+    assert time.width() < used * 1.6, "no room to spare around the time"

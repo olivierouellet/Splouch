@@ -749,7 +749,8 @@ A swimmer's name too long for its row can be shortened on any TV, wall or not
 (`display_view` → `short_names`): `first` cuts the first name to initials
 (`J. Tremblay`) and `last` the last name (`Julie T.`), from the first name the
 server sends on its own (`lane_first<i>`), never split by guesswork; a name that
-fits stays whole (`FitLabel.set_shorter`).
+fits stays whole (`FitLabel.set_shorter`). On a wall nothing slides open at the
+start: a 500ms slide moves in whole-LED jumps.
 
 Eight lanes need rows of about 10 pixels, so a wall 96 pixels tall or more; at 64
 the rows are shorter than the face's smallest size.

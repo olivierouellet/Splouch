@@ -120,9 +120,10 @@ _W_LANE, _W_NAME, _W_CLUB, _W_TIME, _W_DELTA, _W_PLACE = 5, 49, 8, 17, 15, 6
 # The three-column layout: lane, name, and one time cell standing in for the club,
 # the time, the gap and the place. Used when a canvas is too narrow for a time to
 # stay readable in its 17% (an LED wall — see BoardWindow._fit_to_canvas), and on a
-# TV set to alternate (Settings → Displays → TVs → Time column). The time cell
-# takes what the club, delta and place columns had, less a little for the name.
-_W3_LANE, _W3_NAME, _W3_TIME = 6, 60, 34
+# TV set to alternate (Settings → Displays → TVs → Time column). The lane, the club
+# and the time are sized to what they hold at the row's text size — `00`, `0000`,
+# `00:00.00` and a gap — and the name takes the rest (`_content_widths`): a share
+# of the width left a 40px time in a 65px cell on a 192-pixel wall.
 # Below this many pixels for `0:00.00` in the full layout's time column, the board
 # goes to three columns. A TV is far above it (about 70px at 1080p); a wall 256
 # pixels wide is under it.
@@ -133,10 +134,9 @@ _COMPACT_PX = 12
 # face is sized by its whole line, ascent and descent, not by a share of the row
 # (Config.pixel_px): Silkscreen is 8px in a 10px row and 16px in a 21px one.
 _PIXEL_ROW = 32
-# The three-column board with the club: the time keeps its 34, the name gives the
-# club 16 — four wide pixel-face characters, `MAKO`, at the row's size. Only when not alternating — the club is then the time cell's — and only
-# when four characters of club fit at the row's size (`_club_fits`).
-_W4_LANE, _W4_NAME, _W4_CLUB, _W4_TIME = 6, 44, 16, 34
+# On three columns the club gets a column of its own — not when alternating, the
+# club is then the time cell's — only while the name keeps this share of the width.
+_NAME_MIN = 0.45
 # The alternating time cell: how long each of time, gap and place stays up, in ms.
 # The time is what people came for, so it gets the longest.
 _PHASE_MS = (3000, 2000, 2000)
@@ -334,6 +334,9 @@ class LaneRow(QFrame):
         # a name too long for its cell (`short_name`); 'off' keeps every name whole.
         self.name_style = "off"
         self._first = ""
+        # (lane, name, club, time) in pixels on three columns, the board's
+        # `_content_widths`; stretch factors, so only their ratio matters.
+        self.three_widths = (6, 44, 16, 34)
         self._phase = 0
         self._time_text = ""
         self._cell_kind = "time"
@@ -477,10 +480,10 @@ class LaneRow(QFrame):
         self.club_label.setVisible(cfg.show_club and club)
         self.delta_label.setVisible(cfg.show_delta and not self.three)
         self.place_label.setVisible(cfg.show_position and not self.three)
-        if self.three and club:
-            weights = (_W4_LANE, _W4_NAME, _W4_CLUB, _W4_TIME, 0, 0)
-        elif self.three:
-            weights = (_W3_LANE, _W3_NAME, 0, _W3_TIME, 0, 0)
+        if self.three:
+            lane, name, club_w, time_w = self.three_widths
+            weights = (lane, name + (0 if club else club_w), club_w if club else 0)
+            weights = (*weights, time_w, 0, 0)
         elif club:
             weights = (_W_LANE, _W_NAME, _W_CLUB, _W_TIME, _W_DELTA, _W_PLACE)
         else:  # the club's room is the name's
@@ -498,6 +501,12 @@ class LaneRow(QFrame):
         self.name_label.set_shorter(
             short_name(self.name_label.text(), self._first, self.name_style)
         )
+
+    def set_three_widths(self, widths: tuple[int, int, int, int]):
+        if widths != self.three_widths:
+            self.three_widths = widths
+            if self.three:
+                self._apply_columns()
 
     def set_layout(self, three: bool, alternate: bool, club: bool = True):
         """Three columns or six, whether the time cell alternates, and whether there
@@ -561,8 +570,10 @@ class LaneRow(QFrame):
 
     def animated_cells(self):
         """(widget, weight) for the columns that slide in at race start — none in
-        three columns, where the time cell is always there."""
-        if self.three:
+        three columns, where the time cell is always there, and none on the pixel
+        face: on an LED wall a 500ms slide moves in whole-LED jumps, a stutter
+        rather than a glide, so the columns are simply there."""
+        if self.three or self.cfg.pixel:
             return ()
         return (
             (self.time_label, _W_TIME),
@@ -1282,7 +1293,7 @@ class BoardWindow(QWidget):
         self._wall_timer.start()
         self._tick_wall_clock()
 
-        # Three columns (see `_W3_*`): `compact` when the canvas is too narrow for
+        # Three columns (see `_content_widths`): `compact` when the canvas is too narrow for
         # six, worked out in `_fit_to_canvas`; `alternate` when Settings → Displays
         # → TVs → Time column says so. One timer steps every row's phase, so the
         # whole board turns from time to gap to place together.
@@ -1788,8 +1799,11 @@ class BoardWindow(QWidget):
         font.setPixelSize(max(1, int(height * 0.028)))
         self.status_detail.setFont(font)
         compact = self._too_narrow(area.width(), rows)
+        widths = self._content_widths(area.width(), rows)
+        for row in self.rows:
+            row.set_three_widths(widths)
         self._set_layout(
-            compact=compact, club=self._club_fits(area.width(), rows, compact)
+            compact=compact, club=self._club_fits(area.width(), rows, compact, widths)
         )
 
     @property
@@ -1811,6 +1825,12 @@ class BoardWindow(QWidget):
         grid = self.cfg.pixel_grid if self.cfg.pixel else 0
         for label in self.findChildren(FitLabel):
             label.set_pixel_grid(grid)
+        # Out of the slide on a wall, back into it on a TV — see animated_cells.
+        for row in self.rows:
+            for cell in (row.time_label, row.delta_label, row.place_label):
+                cell.setMaximumWidth(QWIDGETSIZE_MAX)
+        if not self.cfg.pixel:
+            self._apply_col_fraction(self._col_fraction)
         # A wall has no room for the time of day; its cell's share goes to the
         # event name.
         self.wall_clock.setVisible(not self.cfg.pixel)
@@ -1843,20 +1863,46 @@ class BoardWindow(QWidget):
             return QFontMetrics(font).horizontalAdvance("0:00.00") > cell
         return cell * 100 / advance < _COMPACT_PX
 
-    def _club_fits(self, width: int, row_height: float, three: bool) -> bool:
+    def _text_px(self, row_height: float) -> int:
+        """The size a row's text is drawn at, for measuring before it is."""
+        if self.cfg.pixel:
+            return self.cfg.pixel_px(row_height)
+        return max(1, int(row_height * _FONT_MAIN))
+
+    def _content_widths(self, width: int, row_height: float):
+        """(lane, name, club, time) in pixels for three columns: the lane, club and
+        time as wide as `00`, `0000` and `00:00.00` at the row's size with a gap
+        either side, the name the rest."""
+        size = self._text_px(row_height)
+
+        def advance(text, family):
+            font = QFont(family)
+            font.setPixelSize(size)
+            return QFontMetrics(font).horizontalAdvance(text)
+
+        gap = max(2, size // 2)
+        lane = max(advance("00", self.cfg.digits_family) + gap, int(width * 0.04))
+        time_w = advance("00:00.00", self.cfg.timing_family) + 2 * gap
+        club = advance("0000", self.cfg.family) + gap + int(width * _PAD_CLUB)
+        name = max(1, width - lane - club - time_w)
+        return lane, name, club, time_w
+
+    def _club_fits(self, width, row_height, three, widths) -> bool:
         """Whether the club gets a column. On a TV always, as it always has, the
-        club shrinking to fit. On three columns, and on the pixel face — which has
-        only its grid to shrink by, so a club either fits or is cut to `C…` — only
-        when four characters fit the column at the row's size."""
-        if not (three or self.cfg.pixel):
+        club shrinking to fit. On three columns, while the name keeps `_NAME_MIN`
+        of the width beside it. On the pixel face's six — which has only its grid
+        to shrink by, so a club either fits or is cut to `C…` — only when four
+        characters fit the column at the row's size."""
+        if three:
+            return widths[1] >= width * _NAME_MIN
+        if not self.cfg.pixel:
             return True
         font = QFont(self.cfg.family)
         if self.cfg.pixel:
             font.setPixelSize(self.cfg.pixel_px(row_height))
         else:
             font.setPixelSize(max(1, int(row_height * _FONT_MAIN)))
-        share = _W4_CLUB / 100 if three else _W_CLUB / _COL_TOTAL_WEIGHT
-        cell = width * (share - _PAD_CLUB) - 2
+        cell = width * (_W_CLUB / _COL_TOTAL_WEIGHT - _PAD_CLUB) - 2
         return QFontMetrics(font).horizontalAdvance("0000") <= cell
 
     def set_name_style(self, style: str):

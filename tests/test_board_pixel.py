@@ -289,3 +289,28 @@ def test_a_pixel_label_never_draws_between_steps(qt_app):
     label.set_max_px(20)
     assert label.font().pixelSize() == 8, "one step, then elided"
     assert label.displayed_text().endswith("…")
+
+
+# ── No slide on a wall ─────────────────────────────────────────────────────────
+# A 500ms slide moves in whole-LED jumps on a wall: the columns are simply there.
+
+
+def test_nothing_slides_on_a_wall_of_six_columns(board, qt_app):
+    board.set_pixel_face("tiny5")
+    board.set_canvas((0, 0, 192, 96))
+    _settle(qt_app)
+    assert not board.compact, "Tiny5 keeps six columns at 192"
+    board.set_columns_visible(False, animate=False)
+    _settle(qt_app)
+    assert list(board._animated_cells()) == []
+    assert board.rows[0].time_label.maximumWidth() > 10_000
+
+
+def test_a_tv_still_slides(board, qt_app):
+    _settle(qt_app)
+    assert list(board._animated_cells())
+    board.set_canvas((0, 0, 192, 96))
+    _settle(qt_app)
+    board.set_canvas(None)
+    _settle(qt_app)
+    assert list(board._animated_cells()), "back on a TV, the slide comes back"
