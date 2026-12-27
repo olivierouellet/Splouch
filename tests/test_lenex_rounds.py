@@ -136,6 +136,7 @@ def test_a_seeded_final_takes_over_the_number(finals):
         1: {
             4: {
                 "name": "Jane Smith",
+                "first": "Jane",
                 "club": "AQUA",
                 "seed_time": "00:01:00.50",
                 "seed_course": "",

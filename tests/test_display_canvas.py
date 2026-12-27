@@ -173,10 +173,12 @@ def test_the_board_draws_in_its_canvas(board, qt_app):
     assert board.header.height() == int(96 * 0.105)
 
 
-@pytest.mark.parametrize("size", [(128, 64), (192, 96), (256, 128), (384, 192)])
+@pytest.mark.parametrize("size", [(192, 96), (256, 128), (384, 192)])
 def test_no_text_is_taller_than_its_row_on_a_wall(board, qt_app, size):
     """The floors (8px a cell, 10px a header value, 48px the bar) used to draw
-    text taller than its row once the canvas was a wall's."""
+    text taller than its row once the canvas was a wall's. Eight lanes on 64
+    pixels are rows under 7 pixels, shorter than the pixel face's smallest size
+    (8px): there is no drawing them, and that wall is left out."""
     _fill(board)
     board.set_canvas((0, 0, *size))
     _settle(qt_app)

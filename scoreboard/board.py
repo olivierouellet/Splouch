@@ -52,7 +52,7 @@ from .format import fmt_clock, fmt_delta, parse_clock
 from .menu import OperatorMenu
 from .schedule_view import ScheduleView
 from .splash import SplashOverlay
-from .theme import Config
+from .theme import DEFAULT_PIXEL_FACE, PIXEL_FACES, Config
 from .version import cached_version
 from .widgets import FitLabel, floor_px
 
@@ -116,6 +116,30 @@ _HDR_INLINE_GAP = 0.45
 # A retired second template used to give delta 9vw, so a stray 9 here is a sign
 # someone measured the wrong page.
 _W_LANE, _W_NAME, _W_CLUB, _W_TIME, _W_DELTA, _W_PLACE = 5, 49, 8, 17, 15, 6
+
+# The three-column layout: lane, name, and one time cell standing in for the club,
+# the time, the gap and the place. Used when a canvas is too narrow for a time to
+# stay readable in its 17% (an LED wall — see BoardWindow._fit_to_canvas), and on a
+# TV set to alternate (Settings → Displays → TVs → Time column). The lane, the club
+# and the time are sized to what they hold at the row's text size — `00`, `0000`,
+# `00:00.00` and a gap — and the name takes the rest (`_content_widths`): a share
+# of the width left a 40px time in a 65px cell on a 192-pixel wall.
+# Below this many pixels for `0:00.00` in the full layout's time column, the board
+# goes to three columns. A TV is far above it (about 70px at 1080p); a wall 256
+# pixels wide is under it.
+_COMPACT_PX = 12
+# Rows shorter than this many pixels take the TV's pixel face (theme.PIXEL_FACES) on
+# its grid, unsmoothed: below it a smooth font smears into grey on an LED wall. A
+# TV's rows are 80px and up; a wall 192 pixels tall has rows of about 21. A pixel
+# face is sized by its whole line, ascent and descent, not by a share of the row
+# (Config.pixel_px): Silkscreen is 8px in a 10px row and 16px in a 21px one.
+_PIXEL_ROW = 32
+# On three columns the club gets a column of its own — not when alternating, the
+# club is then the time cell's — only while the name keeps this share of the width.
+_NAME_MIN = 0.45
+# The alternating time cell: how long each of time, gap and place stays up, in ms.
+# The time is what people came for, so it gets the longest.
+_PHASE_MS = (3000, 2000, 2000)
 
 # Per-column padding, as fractions of the row width: `.lane-name-cell`'s `0 2vw`
 # and `.club-column`'s `padding-right: 1vw`. The delta column takes none any more —
@@ -228,6 +252,38 @@ def _restyle(label, font):
     label.setFont(font)
 
 
+def short_name(name: str, first: str, style: str) -> str:
+    """*name* with its first name (`first`) or its last name (`last`) cut to
+    initials — `J. Tremblay`, `Julie T.` — or '' when it cannot be: no style, no
+    first name to split on (a relay, a Hytek CSV meet), or a name that does not
+    start with it. A hyphenated first name keeps each part's initial, without dots:
+    `Marie-Ève` is `M-È`."""
+    first, name = (first or "").strip(), (name or "").strip()
+    if style not in ("first", "last") or not first or not name.startswith(first):
+        return ""
+    last = name[len(first) :].strip()
+    if not last:
+        return ""
+    if style == "last":
+        return f"{first} {last[0]}."
+    initials = " ".join(
+        "-".join(part[0] for part in word.split("-") if part)
+        if "-" in word
+        else f"{word[0]}."
+        for word in first.split()
+    )
+    return f"{initials} {last}"
+
+
+def _rule(side: str, cfg: Config) -> str:
+    """The header's one-pixel line on *side* (`.header_cell`'s divider, the bar's
+    bottom edge), or nothing on the pixel face: on an LED wall it is a whole row or
+    column of LEDs spent on what the gaps already say."""
+    if cfg.pixel:
+        return ""
+    return f"border-{side}: 1px solid {cfg.color('header_border')};"
+
+
 def _pad_columns(width, name, club):
     """Apply `.lane-name-cell`'s `0 2vw` and `.club-column`'s `1vw` to a row.
 
@@ -264,6 +320,26 @@ class LaneRow(QFrame):
         # to know which of the three colours the cell owes after a reload.
         self._lap_shown = False
         self._lap_final = False
+        # The three-column layout (see `set_layout`): `three` hides the club, delta
+        # and place columns; `alternate` makes the time cell show them in turn.
+        # `_time_text` is the lane's own time, whatever the cell is showing, and
+        # `_cell_kind` what the cell shows now, so a frame restyles it only on a
+        # change.
+        self.three = False
+        self.alternate = False
+        # Room for the club column: always on a TV; on the pixel face only when four
+        # characters fit at the row's size, else the name takes its room.
+        self.club = True
+        # Settings → Displays → TVs → Names: 'first' or 'last' shortens that part of
+        # a name too long for its cell (`short_name`); 'off' keeps every name whole.
+        self.name_style = "off"
+        self._first = ""
+        # (lane, name, club, time) in pixels on three columns, the board's
+        # `_content_widths`; stretch factors, so only their ratio matters.
+        self.three_widths = (6, 44, 16, 34)
+        self._phase = 0
+        self._time_text = ""
+        self._cell_kind = "time"
         self._podium_anim = None
         self._time_anim = None
         self.setAutoFillBackground(True)
@@ -331,6 +407,7 @@ class LaneRow(QFrame):
         # the layout and inflate the window — a 1080p board came out 1460px tall,
         # which on a fullscreen TV means the bottom lane is cut off. Rows are sized
         # purely by their stretch weights.
+        self._row_layout = row
         for widget, weight in (
             (self.lane_label, _W_LANE),
             (self.name_cell, _W_NAME),
@@ -391,13 +468,113 @@ class LaneRow(QFrame):
         self._stop_time_flash()
         self._style_time(_TIME_RUNNING if self.running else cfg.color("time"))
 
+        self._cell_kind = ""  # the font and colour just set are the time's
+        self._apply_columns()
+        self._paint_cell()
+
+    def _apply_columns(self):
+        """Show the columns the layout and Settings → Display say, at their widths."""
+        cfg = self.cfg
         self.name_cell.setVisible(cfg.show_name)
-        self.club_label.setVisible(cfg.show_club)
-        self.delta_label.setVisible(cfg.show_delta)
-        self.place_label.setVisible(cfg.show_position)
+        club = self.club and not (self.three and self.alternate)
+        self.club_label.setVisible(cfg.show_club and club)
+        self.delta_label.setVisible(cfg.show_delta and not self.three)
+        self.place_label.setVisible(cfg.show_position and not self.three)
+        if self.three:
+            lane, name, club_w, time_w = self.three_widths
+            weights = (lane, name + (0 if club else club_w), club_w if club else 0)
+            weights = (*weights, time_w, 0, 0)
+        elif club:
+            weights = (_W_LANE, _W_NAME, _W_CLUB, _W_TIME, _W_DELTA, _W_PLACE)
+        else:  # the club's room is the name's
+            weights = (_W_LANE, _W_NAME + _W_CLUB, 0, _W_TIME, _W_DELTA, _W_PLACE)
+        for index, weight in enumerate(weights):
+            self._row_layout.setStretch(index, weight)
+
+    def set_name_style(self, style: str):
+        style = style if style in ("first", "last") else "off"
+        if style != self.name_style:
+            self.name_style = style
+            self._shorten_name()
+
+    def _shorten_name(self):
+        self.name_label.set_shorter(
+            short_name(self.name_label.text(), self._first, self.name_style)
+        )
+
+    def set_three_widths(self, widths: tuple[int, int, int, int]):
+        if widths != self.three_widths:
+            self.three_widths = widths
+            if self.three:
+                self._apply_columns()
+
+    def set_layout(self, three: bool, alternate: bool, club: bool = True):
+        """Three columns or six, whether the time cell alternates, and whether there
+        is room for the club column (a fourth, on three). The hidden cells keep their
+        text: the board reads places and times off them."""
+        three, alternate, club = bool(three), bool(alternate), bool(club)
+        if (three, alternate, club) == (self.three, self.alternate, self.club):
+            return
+        self.three, self.alternate, self.club = three, alternate, club
+        self._apply_columns()
+        self._paint_cell()
+
+    def set_phase(self, phase: int):
+        """Which of time (0), gap (1) and place (2) an alternating cell shows. The
+        board sets every row's at once, so the wall changes together."""
+        self._phase = phase
+        if self.alternate:
+            self._paint_cell()
+
+    def _cell_content(self) -> tuple[str, str]:
+        """(kind, text) for the time cell: `time`, `gap`, `place` or `club`.
+
+        Without alternating it is always the time. Alternating, a lane with no time
+        yet shows its club — the start list, before the start — and a finished one
+        the gap or the place in their turn, its time when it has neither."""
+        if not self.alternate:
+            return "time", self._time_text
+        if not self._time_text:
+            return "club", self.club_label.text()
+        if self._phase == 1 and self.delta_label.text() and not self._lap_shown:
+            return "gap", self.delta_label.text()
+        if self._phase == 2 and self._place:
+            return "place", self._place
+        return "time", self._time_text
+
+    def _paint_cell(self):
+        """Write the time cell, unless the race clock owns it (`running`)."""
+        if self.running:
+            return
+        kind, text = self._cell_content()
+        if kind != self._cell_kind:
+            self._cell_kind = kind
+            cfg = self.cfg
+            family = {"club": cfg.family, "place": cfg.digits_family}
+            self.time_label.setFont(QFont(family.get(kind, cfg.timing_family)))
+            if kind != "time":
+                self._stop_time_flash()
+            if kind == "gap":
+                better = self._delta_better
+                self._style_time(cfg.color("delta_better" if better else "delta_worse"))
+            elif kind in ("club", "place"):
+                self._style_time(cfg.color("row_text"))
+            elif self._time_anim is None:
+                self._style_time(cfg.color("time"))
+        self.time_label.setText(text)
+
+    def time_text(self) -> str:
+        """The lane's time: the clock while it runs, else its own, whatever an
+        alternating cell is showing."""
+        return self.time_label.text() if self.running else self._time_text
 
     def animated_cells(self):
-        """(widget, weight) for the columns that slide in at race start."""
+        """(widget, weight) for the columns that slide in at race start — none in
+        three columns, where the time cell is always there, and none on the pixel
+        face: on an LED wall a 500ms slide moves in whole-LED jumps, a stutter
+        rather than a glide, so the columns are simply there."""
+        if self.three or self.cfg.pixel:
+            return ()
         return (
             (self.time_label, _W_TIME),
             (self.delta_label, _W_DELTA),
@@ -417,7 +594,8 @@ class LaneRow(QFrame):
         the layout ran — that returned 480 for a row that ended up 161px tall, so
         every cell was sized about three times too large.
         """
-        main = max(1, int(height * _FONT_MAIN))
+        pixel = self.cfg.pixel
+        main = self.cfg.pixel_px(height) if pixel else max(1, int(height * _FONT_MAIN))
         for label in (
             self.lane_label,
             self.club_label,
@@ -436,6 +614,10 @@ class LaneRow(QFrame):
             share = _NAME_STRETCH / (_NAME_STRETCH + _ALT_STRETCH)
         else:
             share = 1.0
+        if pixel:
+            self.name_label.set_max_px(self.cfg.pixel_px(height * share))
+            self.alt_label.set_max_px(self.cfg.pixel_px(height * (1 - share)))
+            return
         self.name_label.set_max_px(
             max(1, min(main, int(height * share * _FONT_OF_CELL)))
         )
@@ -608,9 +790,16 @@ class LaneRow(QFrame):
         was, self.running = self.running, bool(running)
         if self.running:
             self._stop_time_flash()
+            if self._cell_kind != "time":
+                self._cell_kind = "time"
+                self.time_label.setFont(QFont(self.cfg.timing_family))
             self._style_time(_TIME_RUNNING)
         elif was:
+            # Frozen where the clock left it, until the console's own time for the
+            # lane arrives — what `stop_clock` promises.
+            self._time_text = self.time_label.text()
             self._flash_time()
+            self._paint_cell()
 
     def _flash_time(self):
         self._stop_time_flash()
@@ -628,6 +817,8 @@ class LaneRow(QFrame):
 
     def clear(self):
         self.name_label.setText("")
+        self._first = ""
+        self.name_label.set_shorter("")
         self.alt_label.setText("")
         self.alt_label.hide()
         self.club_label.setText("")
@@ -635,6 +826,7 @@ class LaneRow(QFrame):
         self.delta_label.setText("")
         self.place_label.setText("")
         self._place = ""
+        self._time_text = ""
         # Hands the delta cell back before the next heat writes into it — otherwise
         # the pulse would run on under a blank cell, and the first delta of the new
         # heat would be painted in the lap's colour.
@@ -643,7 +835,10 @@ class LaneRow(QFrame):
         # The browser's `reset_times()`, called from mode_to_intro(): drop any
         # running grey or half-finished lock flash before the next heat is painted.
         self._stop_time_flash()
+        self._cell_kind = "time"
+        self.time_label.setFont(QFont(self.cfg.timing_family))
         self._style_time(self.cfg.color("time"))
+        self._paint_cell()  # alternating, the club's turn: nothing timed yet
         self.set_row_height(self.height())
 
     def lap_for(self, snapshot: dict):
@@ -696,6 +891,8 @@ class LaneRow(QFrame):
         """Re-render from the merged scoreboard state (only this lane's keys)."""
         i = self.lane
         self.name_label.setText(snapshot.get(f"lane_name{i}", ""))
+        self._first = snapshot.get(f"lane_first{i}", "") or ""
+        self._shorten_name()
 
         alt = snapshot.get(f"lane_name_alt{i}", "")
         was_showing = self.alt_label.isVisibleTo(self)
@@ -709,7 +906,7 @@ class LaneRow(QFrame):
         # A running lane's time is driven by the ticker; writing `lane_time<i>`
         # here would stamp the last split back over the live clock on every frame.
         if not self.running:
-            self.time_label.setText(snapshot.get(f"lane_time{i}", ""))
+            self._time_text = snapshot.get(f"lane_time{i}", "")
 
         # The delta cell, then the lap that may be standing in for it. `set_lap`
         # overwrites the text it just wrote when there is a lap to show, and hands
@@ -726,6 +923,7 @@ class LaneRow(QFrame):
         self._place = place
         self.at_split = bool(snapshot.get(f"lane_at_split{i}"))
         self.place_label.setText(place)
+        self._paint_cell()
         self.drop_stale_podium(_PODIUM_FADE_MS)
 
 
@@ -833,6 +1031,7 @@ class HeaderCell(QWidget):
         self.divider = False
         self._ceiling = 10
         self._shared_px = None
+        self._text = ("", "")
         # A bare QWidget ignores stylesheet borders unless it is told to paint
         # itself through the style.
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -857,9 +1056,11 @@ class HeaderCell(QWidget):
         #
         # Scoped to the type, so the divider does not propagate down to the two
         # labels — a Qt stylesheet applies to a widget *and* its descendants.
+        # None on the pixel face: on a wall a one-pixel line is a whole row of LEDs
+        # for nothing the gaps between the cells do not already say.
         edge = (
             f"border-left: 1px solid {self.cfg.color('header_border')};"
-            if self.divider
+            if self.divider and not self.cfg.pixel
             else "border: none;"
         )
         self.setStyleSheet(f"HeaderCell {{ background: transparent; {edge} }}")
@@ -875,7 +1076,7 @@ class HeaderCell(QWidget):
         word.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 108)
         self.label.setFont(word)
         self.value.setFont(QFont(self.cfg.digits_family))
-        self._relayout()
+        self.set_text(*self._text)  # the word comes and goes with the pixel face
 
     def set_pixel_size(self, px: int):
         """Ceiling for the pair. Both halves get whatever size actually fits."""
@@ -896,19 +1097,28 @@ class HeaderCell(QWidget):
     def solve_px(self) -> int:
         """The largest size at which this cell's word and number both fit."""
         avail = max(1, self.contentsRect().width())
-        floor = floor_px(10, self._ceiling)
-        lo, hi, best = floor, self._ceiling, floor
+        # On the pixel face, in whole steps of its grid — see FitLabel._sizes.
+        step = self.cfg.pixel_grid if self.cfg.pixel else 1
+        floor = step if self.cfg.pixel else floor_px(10, self._ceiling)
+        top = max(floor, self._ceiling // step * step)
+        lo, hi, best = floor // step, top // step, floor // step
         while lo <= hi:
             mid = (lo + hi) // 2
-            if sum(self._widths(mid)) <= avail:
+            if sum(self._widths(mid * step)) <= avail:
                 best, lo = mid, mid + 1
             else:
                 hi = mid - 1
-        return best
+        return best * step
 
     def set_text(self, label: str, value: str):
         # A word with no number is not a label, it is a stray `EV` — and at this size
         # it would be the loudest thing on an idle board. The cell blanks whole.
+        # On the pixel face the word shrinks to its first letter — `E 12`, `H 3` —
+        # and goes when even that does not fit: the order, event then heat, still
+        # says which is which (see `_relayout`).
+        self._text = (label, value)
+        if self.cfg.pixel:
+            label = label[:1]
         self.label.setText(label if value else "")
         self.value.setText(value)
         self._relayout()
@@ -938,6 +1148,11 @@ class HeaderCell(QWidget):
         """
         rect = self.contentsRect()
         avail = max(1, rect.width())
+        if self.cfg.pixel and self._text[1]:
+            # The letter only if it fits beside the number at the smallest step.
+            self.label.setText(self._text[0][:1])
+            if sum(self._widths(self.cfg.pixel_grid)) > avail:
+                self.label.setText("")
         best = self._shared_px if self._shared_px is not None else self.solve_px()
         word_w, gap, number_w = self._widths(best)
         # +2px each: FitLabel re-fits against its *contents* rect and would drop a
@@ -1078,6 +1293,19 @@ class BoardWindow(QWidget):
         self._wall_timer.start()
         self._tick_wall_clock()
 
+        # Three columns (see `_content_widths`): `compact` when the canvas is too narrow for
+        # six, worked out in `_fit_to_canvas`; `alternate` when Settings → Displays
+        # → TVs → Time column says so. One timer steps every row's phase, so the
+        # whole board turns from time to gap to place together.
+        self.compact = False
+        self.alternate = False
+        self.club_column = True
+        self.name_style = "off"
+        self._phase = 0
+        self._phase_timer = QTimer(self)
+        self._phase_timer.setSingleShot(True)
+        self._phase_timer.timeout.connect(self._next_phase)
+
         # ── Board ──────────────────────────────────────────────────────────────
         # The lane rows live in one `content` widget so the heat transition can fade
         # the whole table as a unit while the header bar and background stay put —
@@ -1193,10 +1421,10 @@ class BoardWindow(QWidget):
         # the bottom border would then be drawn under each header cell as well.
         self.header.setStyleSheet(
             f"HeaderBar {{ background-color: {cfg.color('header_bg')};"
-            f" border-bottom: 1px solid {cfg.color('header_border')}; }}"
+            f" {_rule('bottom', cfg)} }}"
         )
         # `.header_cell`'s left divider, on every cell but the first.
-        divider = f"border-left: 1px solid {cfg.color('header_border')};"
+        divider = _rule("left", cfg)
         for label in (self.name_label,):
             label.setStyleSheet(
                 f"color: {cfg.color('header_value')}; background: transparent;"
@@ -1418,8 +1646,7 @@ class BoardWindow(QWidget):
         else:
             fill, color = "transparent", cfg.color("header_label")
         self.wall_clock.setStyleSheet(
-            f"color: {color}; background: {fill};"
-            f" border: none; border-left: 1px solid {cfg.color('header_border')};"
+            f"color: {color}; background: {fill}; border: none; {_rule('left', cfg)}"
         )
 
     def set_alert(self, active: bool):
@@ -1461,11 +1688,15 @@ class BoardWindow(QWidget):
         its labels and the labels shrank to fit the bar, settling at 34px.
         """
         bar = max(1, height)
-        self.name_label.set_max_px(max(1, int(bar * _R_VALUE)))
-        self.chrono_label.set_max_px(max(1, int(bar * _R_DIGITS)))
-        self.wall_clock.set_max_px(max(1, int(bar * _R_DIGITS)))
+        if self.cfg.pixel:
+            value = digits = self.cfg.pixel_px(bar)
+        else:
+            value, digits = int(bar * _R_VALUE), int(bar * _R_DIGITS)
+        self.name_label.set_max_px(max(1, value))
+        self.chrono_label.set_max_px(max(1, digits))
+        self.wall_clock.set_max_px(max(1, digits))
         for cell in (self.event_cell, self.heat_cell):
-            cell.set_pixel_size(int(bar * _R_DIGITS))
+            cell.set_pixel_size(digits)
         self._sync_header_cells()
         # `.header_cell`'s `6px 1vw`, kept proportional so it does not shrink to
         # nothing on a 4K panel.
@@ -1539,6 +1770,9 @@ class BoardWindow(QWidget):
         """Lay the board out in `area()`: the root layout's margins carve the
         canvas out of the window, and the overlays take its rectangle."""
         area, full = self.area(), self.rect()
+        bar_height = max(1, int(area.height() * _H_BAR))
+        rows = (area.height() - bar_height) / max(1, len(self.rows))
+        self._set_pixel(rows < _PIXEL_ROW)
         self._root.setContentsMargins(
             area.left() - full.left(),
             area.top() - full.top(),
@@ -1546,7 +1780,6 @@ class BoardWindow(QWidget):
             full.bottom() - area.bottom(),
         )
         height = area.height()
-        bar_height = max(1, int(height * _H_BAR))
         self.header.setFixedHeight(bar_height)
         self._scale_header(bar_height)
         if self._col_fraction < 1.0:
@@ -1565,6 +1798,162 @@ class BoardWindow(QWidget):
         font = self.status_detail.font()
         font.setPixelSize(max(1, int(height * 0.028)))
         self.status_detail.setFont(font)
+        compact = self._too_narrow(area.width(), rows)
+        widths = self._content_widths(area.width(), rows)
+        for row in self.rows:
+            row.set_three_widths(widths)
+        self._set_layout(
+            compact=compact, club=self._club_fits(area.width(), rows, compact, widths)
+        )
+
+    @property
+    def pixel(self) -> bool:
+        """True while the rows are too short for the theme's fonts (`_PIXEL_ROW`)
+        and every cell draws the pixel face on its grid."""
+        return self.cfg.pixel
+
+    def _set_pixel(self, pixel: bool):
+        """Switch every shrink-to-fit cell to the pixel face, or back to the theme."""
+        if pixel == self.cfg.pixel:
+            return
+        self.cfg.pixel = pixel
+        self._regrid()
+
+    def _regrid(self):
+        """Put every shrink-to-fit cell on the pixel face's grid, or off it, and
+        restyle: the families, the header's lines and its E/H words all follow."""
+        grid = self.cfg.pixel_grid if self.cfg.pixel else 0
+        for label in self.findChildren(FitLabel):
+            label.set_pixel_grid(grid)
+        # Out of the slide on a wall, back into it on a TV — see animated_cells.
+        for row in self.rows:
+            for cell in (row.time_label, row.delta_label, row.place_label):
+                cell.setMaximumWidth(QWIDGETSIZE_MAX)
+        if not self.cfg.pixel:
+            self._apply_col_fraction(self._col_fraction)
+        # A wall has no room for the time of day; its cell's share goes to the
+        # event name.
+        self.wall_clock.setVisible(not self.cfg.pixel)
+        self.apply_theme()
+
+    def set_pixel_face(self, face: str):
+        """Settings → Displays → TVs → LED font: which of theme.PIXEL_FACES the
+        board draws on a wall. Takes effect the moment the rows are short enough."""
+        face = face if face in PIXEL_FACES else DEFAULT_PIXEL_FACE
+        if face == self.cfg.pixel_face:
+            return
+        self.cfg.pixel_face = face
+        if self.cfg.pixel:
+            self._regrid()
+            self._fit_to_canvas()
+
+    def _too_narrow(self, width: int, row_height: float) -> bool:
+        """True when `0:00.00` would not stay readable in the six-column time cell:
+        then the board takes three columns, and the time the room. Readable is
+        `_COMPACT_PX` for a theme font, which shrinks smoothly; the pixel face only
+        has its grid, so there it must fit at the size the row gives it."""
+        font = QFont(self.cfg.timing_family)
+        font.setPixelSize(100)
+        advance = QFontMetrics(font).horizontalAdvance("0:00.00")
+        cell = width * _W_TIME / _COL_TOTAL_WEIGHT - 2
+        if advance <= 0:
+            return False
+        if self.cfg.pixel:
+            font.setPixelSize(self.cfg.pixel_px(row_height))
+            return QFontMetrics(font).horizontalAdvance("0:00.00") > cell
+        return cell * 100 / advance < _COMPACT_PX
+
+    def _text_px(self, row_height: float) -> int:
+        """The size a row's text is drawn at, for measuring before it is."""
+        if self.cfg.pixel:
+            return self.cfg.pixel_px(row_height)
+        return max(1, int(row_height * _FONT_MAIN))
+
+    def _content_widths(self, width: int, row_height: float):
+        """(lane, name, club, time) in pixels for three columns: the lane, club and
+        time as wide as `00`, `0000` and `00:00.00` at the row's size with a gap
+        either side, the name the rest."""
+        size = self._text_px(row_height)
+
+        def advance(text, family):
+            font = QFont(family)
+            font.setPixelSize(size)
+            return QFontMetrics(font).horizontalAdvance(text)
+
+        gap = max(2, size // 2)
+        lane = max(advance("00", self.cfg.digits_family) + gap, int(width * 0.04))
+        time_w = advance("00:00.00", self.cfg.timing_family) + 2 * gap
+        club = advance("0000", self.cfg.family) + gap + int(width * _PAD_CLUB)
+        name = max(1, width - lane - club - time_w)
+        return lane, name, club, time_w
+
+    def _club_fits(self, width, row_height, three, widths) -> bool:
+        """Whether the club gets a column. On a TV always, as it always has, the
+        club shrinking to fit. On three columns, while the name keeps `_NAME_MIN`
+        of the width beside it. On the pixel face's six — which has only its grid
+        to shrink by, so a club either fits or is cut to `C…` — only when four
+        characters fit the column at the row's size."""
+        if three:
+            return widths[1] >= width * _NAME_MIN
+        if not self.cfg.pixel:
+            return True
+        font = QFont(self.cfg.family)
+        if self.cfg.pixel:
+            font.setPixelSize(self.cfg.pixel_px(row_height))
+        else:
+            font.setPixelSize(max(1, int(row_height * _FONT_MAIN)))
+        cell = width * (_W_CLUB / _COL_TOTAL_WEIGHT - _PAD_CLUB) - 2
+        return QFontMetrics(font).horizontalAdvance("0000") <= cell
+
+    def set_name_style(self, style: str):
+        """Settings → Displays → TVs → Names: shorten the first name or the last
+        name of a swimmer too long for the row, or neither."""
+        style = style if style in ("first", "last") else "off"
+        self.name_style = style
+        for row in self.rows:
+            row.set_name_style(style)
+
+    def set_alternate(self, alternate: bool):
+        """Settings → Displays → TVs → Time column: the club, gap and place in turn
+        in the time cell, on three columns, rather than in columns of their own."""
+        self._set_layout(alternate=bool(alternate))
+
+    def _set_layout(self, *, compact=None, alternate=None, club=None):
+        compact = self.compact if compact is None else compact
+        alternate = self.alternate if alternate is None else alternate
+        club = self.club_column if club is None else club
+        if (compact, alternate, club) == (
+            self.compact,
+            self.alternate,
+            self.club_column,
+        ):
+            return
+        alternating = alternate != self.alternate
+        self.compact, self.alternate, self.club_column = compact, alternate, club
+        three = compact or alternate
+        for row in self.rows:
+            # Hand the cells back to the layout before they leave the slide: a
+            # collapsed column's `maximumWidth` would otherwise stay on it.
+            for cell in (row.time_label, row.delta_label, row.place_label):
+                cell.setMaximumWidth(QWIDGETSIZE_MAX)
+            row.set_layout(three, alternate, club)
+        if not three:
+            self._apply_col_fraction(self._col_fraction)
+        if not alternating:
+            return
+        self._phase = 0
+        for row in self.rows:
+            row.set_phase(0)
+        if alternate:
+            self._phase_timer.start(_PHASE_MS[0])
+        else:
+            self._phase_timer.stop()
+
+    def _next_phase(self):
+        self._phase = (self._phase + 1) % len(_PHASE_MS)
+        for row in self.rows:
+            row.set_phase(self._phase)
+        self._phase_timer.start(_PHASE_MS[self._phase])
 
     # ── State ──────────────────────────────────────────────────────────────────
 
@@ -1574,6 +1963,8 @@ class BoardWindow(QWidget):
         Lane count changes need the rows rebuilt, which the app handles by
         recreating the window; everything else is a restyle in place.
         """
+        # The board's to decide, not the server's.
+        cfg.pixel, cfg.pixel_face = self.cfg.pixel, self.cfg.pixel_face
         self.cfg = cfg
         for row in self.rows:
             row.cfg = cfg
@@ -1644,7 +2035,7 @@ class BoardWindow(QWidget):
         colour = cfg.color("connection_lost") if self.link_lost else cfg.color("time")
         self.chrono_label.setStyleSheet(
             f"color: {colour}; background: transparent; border: none;"
-            f"border-left: 1px solid {cfg.color('header_border')};"
+            f"{_rule('left', cfg)}"
         )
         for row in self.rows:
             if row.running:
@@ -1726,7 +2117,7 @@ class BoardWindow(QWidget):
 
     def _has_results(self) -> bool:
         """True when finished times are on screen — something worth fading out."""
-        return any(row.place_label.text() or row.time_label.text() for row in self.rows)
+        return any(row.place_label.text() or row.time_text() for row in self.rows)
 
     # ── Podium ─────────────────────────────────────────────────────────────────
 
@@ -1739,7 +2130,7 @@ class BoardWindow(QWidget):
         for row in self.rows:
             if row.running or row.at_split:
                 return False
-            if row.time_label.text() and not row.place_label.text():
+            if row.time_text() and not row.place_label.text():
                 return False
         return True
 
@@ -2267,6 +2658,7 @@ class BoardWindow(QWidget):
             row.update_from(
                 {
                     f"lane_name{i}": swimmer.get("name", ""),
+                    f"lane_first{i}": swimmer.get("first", ""),
                     f"lane_name_alt{i}": swimmer.get("alt", ""),
                     f"lane_club{i}": swimmer.get("club", ""),
                 }
@@ -2335,6 +2727,7 @@ class BoardWindow(QWidget):
             row.update_from(
                 {
                     f"lane_name{i}": r.get("name", ""),
+                    f"lane_first{i}": r.get("first", ""),
                     f"lane_name_alt{i}": r.get("alt", ""),
                     f"lane_club{i}": r.get("club", ""),
                     f"lane_time{i}": r.get("time") or "—",

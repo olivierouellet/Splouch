@@ -759,7 +759,7 @@ def load_lenex(path, database=None):
         last, first = athletes.get(aid, ("", ""))
         return f"{first} {last}".strip()
 
-    def _place(entry, rnd, h_num, name, club, swimmers):
+    def _place(entry, rnd, h_num, name, club, swimmers, first=""):
         """Seat an entry in its lane: nothing without one, nobody who will not
         swim. A lane two swimmers claim keeps the later, as it always has, and
         says so; the same entry written twice (Splash does) is no error. A round
@@ -778,6 +778,9 @@ def load_lenex(path, database=None):
             warn("lane_twice", **where, lane=lane, name=name, other=before["name"])
         starts[rnd][h_num][lane] = {
             "name": name,
+            # The first name on its own, so a board can shorten either part
+            # (docs/api.md `lane_first<i>`); '' for a relay.
+            "first": first,
             "club": club,
             "seed_time": entry.get("entrytime", ""),
             "seed_course": _seed_course(entry, rnd),
@@ -787,8 +790,10 @@ def load_lenex(path, database=None):
     def _add_entry(entry, rnd, h_num, aid=None):
         if aid is None:
             aid = entry.get("athleteid", "")
+        first = ""
         if aid:
             name = _athlete_name(aid)
+            first = athletes.get(aid, ("", ""))[1].strip()
             club = clubs.get(aid, "")
             swimmers = []
         else:
@@ -797,7 +802,7 @@ def load_lenex(path, database=None):
             rid = relay_el.get("relayid", "") if relay_el is not None else ""
             club = relay_clubs.get(rid, "")
             swimmers = _relay_swimmers(entry, rnd)
-        _place(entry, rnd, h_num, name, club, swimmers)
+        _place(entry, rnd, h_num, name, club, swimmers, first)
 
     def _heat_missing(entry, rnd, name):
         """An entry that names a heat the round does not have: left out. One
@@ -977,6 +982,7 @@ def load_lenex(path, database=None):
             for lane, e in heat.get("lanes", {}).items():
                 starts[rnd][h_num][int(lane)] = {
                     "name": e.get("name", ""),
+                    "first": e.get("first", ""),
                     "club": e.get("club", ""),
                     "seed_time": e.get("seed_time", ""),
                     "seed_course": _seed_course(e, rnd),

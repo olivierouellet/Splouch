@@ -22,6 +22,7 @@ from meet_data import (
     _build_results_snapshot,
     _get_next_heats,
     announce_schedule,
+    board_lane_first,
     board_lane_parts,
     current_round,
     delta_fields,
@@ -313,6 +314,7 @@ def _on_event_changed(updates, ev, ht):
         if name:
             heat_lanes.append(i)
         updates[f"lane_name{i}"] = name
+        updates[f"lane_first{i}"] = board_lane_first(ev, ht, i)
         updates[f"lane_club{i}"] = club
         updates[f"lane_name_alt{i}"] = alt
         st = get_lane_seed_time(ev, ht, lane)
@@ -344,6 +346,7 @@ def _on_scratch_changed(updates):
     for i in range(1, 13):
         name, club, alt = board_lane_parts(ev, ht, i)
         updates[f"lane_name{i}"] = name
+        updates[f"lane_first{i}"] = board_lane_first(ev, ht, i)
         updates[f"lane_club{i}"] = club
         updates[f"lane_name_alt{i}"] = alt
 

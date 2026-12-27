@@ -230,7 +230,7 @@ def snapshot_from_rows(heat_rows, entry_rows, relay_rows, leg_rows):
 
     for hid, lane, entrytime, course, swimtime, status, *person in entry_rows:
         first, last, prefix, code, short, club_name = person
-        name, _first = _person(first, last, prefix)
+        name, first = _person(first, last, prefix)
         seat(
             hid,
             lane,
@@ -240,6 +240,7 @@ def snapshot_from_rows(heat_rows, entry_rows, relay_rows, leg_rows):
             status,
             {
                 "name": name,
+                "first": first,
                 "club": _club(code, short, club_name),
                 "swimmers": [],
             },

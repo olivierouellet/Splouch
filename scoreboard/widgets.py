@@ -8,7 +8,7 @@ their surname on the TV.
 """
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFontMetrics
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import QLabel
 
 
@@ -35,6 +35,12 @@ class FitLabel(QLabel):
         self._max_px = max_px
         self._min_px = min_px
         self._full = text or ""
+        # Sizes only in steps of this many pixels, unsmoothed, for a pixel face —
+        # see set_pixel_grid. 0 for any size, smoothed.
+        self._grid = 0
+        # A shorter form of the text, drawn instead when the full one does not fit
+        # at the ceiling — see set_shorter.
+        self._short = ""
         # What the caller asked for. The vertical pair is ours to adjust — see
         # _cap_shift — so the two are kept apart rather than read back off the widget.
         self._margins = (0, 0, 0, 0)
@@ -46,6 +52,31 @@ class FitLabel(QLabel):
         if px != self._max_px:
             self._max_px = px
             self._refit()
+
+    def set_pixel_grid(self, step: int):
+        """Draw only at multiples of *step* pixels, with no smoothing: a pixel face
+        is crisp at 8, 16 and 24 and smeared at anything between. 0 goes back to
+        any size. Below one step the text is elided, never drawn smaller."""
+        step = max(0, int(step))
+        if step != self._grid:
+            self._grid = step
+            self._refit()
+
+    def set_shorter(self, text: str):
+        """Draw *text* in place of the full text whenever the full one would not fit
+        at the ceiling — `J. Tremblay` for `Julie Tremblay` — and shrink that
+        instead. '' for none. `text()` still returns the full text."""
+        text = text or ""
+        if text != self._short:
+            self._short = text
+            self._refit()
+
+    def _sizes(self) -> tuple[int, int, int]:
+        """(floor, ceiling, step) for the fit: grid multiples on a pixel face."""
+        if self._grid:
+            top = max(self._grid, self._max_px // self._grid * self._grid)
+            return self._grid, top, self._grid
+        return floor_px(self._min_px, self._max_px), self._max_px, 1
 
     def setFont(self, font):
         """Adopt a new family or style, then fit it again.
@@ -127,8 +158,14 @@ class FitLabel(QLabel):
         # `self.setFont` — the override calls straight back in here.
         text = self._full
         font = self.font()
+        floor, top, step = self._sizes()
+        font.setStyleStrategy(
+            QFont.StyleStrategy.NoAntialias
+            if self._grid
+            else QFont.StyleStrategy.PreferDefault
+        )
         if not text:
-            font.setPixelSize(self._max_px)
+            font.setPixelSize(top)
             super().setFont(font)
             self._apply_margins()
             super().setText("")
@@ -142,25 +179,34 @@ class FitLabel(QLabel):
 
         # Widest-first: the common case is a name that already fits, so check the
         # ceiling before paying for a search.
-        font.setPixelSize(self._max_px)
+        font.setPixelSize(top)
         if QFontMetrics(font).horizontalAdvance(text) <= avail:
             super().setFont(font)
             self._apply_margins()
             super().setText(text)
             return
+        if self._short:
+            # Too long at full size: the shorter form, at full size if it fits there
+            # and shrunk below if not.
+            text = self._short
+            if QFontMetrics(font).horizontalAdvance(text) <= avail:
+                super().setFont(font)
+                self._apply_margins()
+                super().setText(text)
+                return
 
         # Binary search the largest pixel size that fits. Text advance is monotonic
         # in font size, so this is exact, and ~6 iterations for any realistic range.
-        floor = floor_px(self._min_px, self._max_px)
-        lo, hi, best = floor, self._max_px, floor
+        # In units of *step*, so a pixel face only ever lands on its grid.
+        lo, hi, best = floor // step, top // step, floor // step
         while lo <= hi:
             mid = (lo + hi) // 2
-            font.setPixelSize(mid)
+            font.setPixelSize(mid * step)
             if QFontMetrics(font).horizontalAdvance(text) <= avail:
                 best, lo = mid, mid + 1
             else:
                 hi = mid - 1
-        font.setPixelSize(best)
+        font.setPixelSize(best * step)
         super().setFont(font)
         self._apply_margins()
 

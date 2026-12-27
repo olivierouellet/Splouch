@@ -123,6 +123,21 @@ _SHOW_FLAGS = (
 _SHOW_FLAGS_OFF = ("show_laps",)
 
 
+# The faces a cell can take on an LED wall's canvas (BoardWindow.pixel), as
+# (family, grid): each is drawn on a pixel grid, so at whole multiples of it every
+# stroke is whole LEDs, with no smoothing. Chosen per TV (Settings → Displays →
+# TVs → LED font, `display_view` → `pixel_font`).
+#   silkscreen  wide capitals, 8px (5px capitals) — the most legible at a distance
+#   tiny5       narrow, with lower-case, 8px — a third more letters to the row
+#   pixelify    lower-case, 11px — rounder, for walls with rows of 13px and up
+PIXEL_FACES = {
+    "silkscreen": ("Silkscreen", 8),
+    "tiny5": ("Tiny5", 8),
+    "pixelify": ("Pixelify Sans", 11),
+}
+DEFAULT_PIXEL_FACE = "silkscreen"
+
+
 class Config:
     """Normalised view of ``GET /config`` with defaults filled in.
 
@@ -173,19 +188,49 @@ class Config:
             if raw.get("lap_direction") in ("up", "down")
             else "up"
         )
+        # Set by the board, never by the server: True while its rows are too short
+        # for the theme's fonts, and every family below is then the pixel face.
+        self.pixel = False
+        # Which of PIXEL_FACES, from the TV's own setting — set by the board too.
+        self.pixel_face = DEFAULT_PIXEL_FACE
 
     def color(self, key: str) -> str:
         return self.colors.get(key) or DEFAULT_COLORS.get(key, "#ffffff")
 
     @property
+    def pixel_family(self) -> str:
+        return resolve_family(PIXEL_FACES[self.pixel_face][0])
+
+    @property
+    def pixel_grid(self) -> int:
+        """The pixel face's grid: it is drawn only at multiples of this."""
+        return PIXEL_FACES[self.pixel_face][1]
+
+    def pixel_px(self, height: float) -> int:
+        """The largest multiple of the grid whose line — ascent and descent — fits
+        *height*, and never less than one step."""
+        from PySide6.QtGui import QFont, QFontMetrics
+
+        grid = self.pixel_grid
+        font = QFont(self.pixel_family)
+        size = grid
+        while True:
+            font.setPixelSize(size + grid)
+            if QFontMetrics(font).height() > height:
+                return size
+            size += grid
+
+    @property
     def family(self) -> str:
+        if self.pixel:
+            return self.pixel_family
         return resolve_family(self.fonts.get("family") or DEFAULT_FONTS["family"])
 
     @property
     def timing_family(self) -> str:
         """Font for lane times/deltas (Settings → Display → Theme → Timing Font)."""
         timing = self.fonts.get("timing")
-        return resolve_family(timing) if timing else self.family
+        return resolve_family(timing) if timing and not self.pixel else self.family
 
     @property
     def digits_family(self) -> str:
@@ -197,4 +242,6 @@ class Config:
         looking like the page it replaced.
         """
         digits = self.fonts.get("digits")
-        return resolve_family(digits) if digits else self.timing_family
+        return (
+            resolve_family(digits) if digits and not self.pixel else self.timing_family
+        )

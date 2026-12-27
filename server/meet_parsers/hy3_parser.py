@@ -209,6 +209,7 @@ def load_hy3(path):
                 club = _col(line, 3, 5) or team
                 letter = _col(line, 8, 1)
                 name = f"{team_name if club == team else club} {letter}".strip()
+                first = ""
             else:
                 last, first, club = swimmers.get(
                     _int(_col(line, 4, 5)) or -1, ("", "", team)
@@ -218,6 +219,7 @@ def load_hy3(path):
                 ev,
                 {
                     "name": name,
+                    "first": (first or "").strip(),
                     "club": club,
                     "seed_time": _time(_col(line, 52, 8)),
                     "seed_course": _seed_course(line, meet_info.get("course", "")),

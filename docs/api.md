@@ -83,7 +83,7 @@ same reason.
 | `reset` | `{}` | what is on the board is stale — clear it (§2.2) |
 | `reload` | `{}` | settings/theme changed — client should re-fetch config and redraw |
 | `update` | `{ "target": "<ref>" }` | move to *ref* and restart (native clients only) |
-| `display_view` | `{ "view": "live"\|"results"\|"next"\|"schedule", "ready": bool, "lane_direction": "up"\|"down", "results_sort": "lane"\|"place", "event_name": "long"\|"short", "canvas": { "x", "y", "width", "height" }\|null }` | to one TV only: what to show and how; sent after `register` and on every change (native clients only) |
+| `display_view` | `{ "view": "live"\|"results"\|"next"\|"schedule", "ready": bool, "lane_direction": "up"\|"down", "results_sort": "lane"\|"place", "event_name": "long"\|"short", "alternate": "off"\|"on", "pixel_font": "silkscreen"\|"tiny5"\|"pixelify", "short_names": "off"\|"first"\|"last", "canvas": { "x", "y", "width", "height" }\|null }` | to one TV only: what to show and how; sent after `register` and on every change (native clients only) |
 | `identify` | `{ "active": bool, "seconds"?: int }` | to one TV only: turn the wall clock green for *seconds*, or stop early (native clients only) |
 
 #### 2.1 `meet_live`
@@ -198,6 +198,24 @@ the pool's move no TV. By place, first place is the top row whichever way the
 lanes run. `event_name` is the TV's too, and has no pool setting: every TV starts
 `short`, which shows `event_name_short` in the header, and `long` shows `event_name`,
 for a large TV with room for it.
+
+`alternate` is the TV's too, and starts `off`. `on` puts the board on three columns
+(lane, name, time) and its time cell shows the club before the start, the race clock
+while the lane swims, then the time, the diff and the place in turn, every lane
+together; the lap count, which shares the diff's cell, is not shown. A TV whose
+canvas is too narrow for a time to stay readable in the six-column board takes the
+three columns by itself, alternating or not.
+
+`pixel_font` is the TV's too, and starts `silkscreen`: the face it draws once its
+rows are under 32 pixels tall, as on an LED wall's canvas — Silkscreen (wide
+capitals), Tiny5 (narrow, lower-case) or Pixelify Sans (lower-case, for rows of 13
+pixels and up).
+
+`short_names` is the TV's too, and starts `off`: a swimmer's name too long for its
+row is shrunk, as it always was. `first` cuts the first name to initials
+(`J. Tremblay`, `M-È Côté`) and `last` the last name (`Julie T.`), from
+`lane_first<i>` (§5.1); a name with no first name on its own — a relay, a Hytek
+CSV meet — is shrunk.
 
 `canvas` is the part of the TV's screen the board draws in, in pixels of its own
 output: `null` for the whole screen, which every TV starts on. It is for an LED wall,
@@ -402,6 +420,7 @@ Lane keys are 1-indexed (`<i>` = 1…12).
 | `lane_name<i>` | string | swimmer/relay display name |
 | `lane_club<i>` | string | club |
 | `lane_name_alt<i>` | string | relay member names, else `""` |
+| `lane_first<i>` | string | the swimmer's first name on its own, the start of `lane_name<i>`, for a board that shortens names (`display_view` → `short_names`); `""` for a relay and on a Hy-Tek CSV meet. Sent wherever `lane_name<i>` is, by the Pi |
 | `lane_time<i>` | string | finish/split time, e.g. `"0:25.61"` |
 | `lane_place<i>` | string | rank, space when none |
 | `lane_running<i>` | bool | lane clock active |
@@ -511,7 +530,7 @@ entirely.
 ```json
 { "event": "3", "heat": "1", "round": "", "event_name": "…", "sort": "lane"|"place",
   "lanes": [ { "channel": 4, "place": "1", "place_int": 1, "time": "2:20.92",
-              "name": "…", "club": "…", "alt": "…",
+              "name": "…", "first": "…", "club": "…", "alt": "…",
               "delta": "<span …>", "delta_seconds": -0.46, "delta_better": true } ] }
 ```
 
@@ -520,6 +539,7 @@ lane in a pool with `first_lane` 0); in lane order its row is `channel - first_l
 `sort` tells the client whether to place each row by lane (blank gaps) or by finishing
 place. `delta` is browser HTML;
 `delta_seconds`/`delta_better` are the structured equivalents (`null` when no seed).
+`first` is the swimmer's first name, as `lane_first<i>` (§5.1).
 
 ### 5.3 `next_heats`
 
@@ -528,8 +548,10 @@ changes (a new file, a re-export, a test's start lists in or out, or none).
 
 ```json
 { "heats": [ { "event": 3, "heat": 1, "round": "", "event_name": "…", "time": "10:42",
-              "swimmers": [ { "lane": 1, "name": "…", "club": "…", "alt": "…" } ] } ] }
+              "swimmers": [ { "lane": 1, "name": "…", "first": "…", "club": "…", "alt": "…" } ] } ] }
 ```
+
+`first` is the swimmer's first name, as `lane_first<i>` (§5.1).
 
 ### 5.4 relay `register` metadata (Pi → cloud)
 
@@ -1199,6 +1221,19 @@ can tell the console has stopped talking to it. Faces, both palettes: `family`
   `update_scoreboard`, `next_heats` (§5.3) and the results body, and `event_name` in
   `display_view` (§3), set per TV under Displays → TVs, `short` unless set otherwise.
   A client that ignores both shows the long name, as before.
+
+- **Added since v2, additive**: `lane_first<i>` beside `lane_name<i>` (§5.1), and
+  `first` in each lane of the results body (§5.2) and of `next_heats` (§5.3): the
+  swimmer's first name on its own. `short_names` in `display_view` (§3), whether a
+  TV cuts the first or the last name of a swimmer too long for its row. A client
+  that ignores them shows the whole name, as before.
+
+- **Added since v2, additive**: `pixel_font` in `display_view` (§3), the face a TV
+  draws on an LED wall. A client that ignores it keeps its own fonts.
+
+- **Added since v2, additive**: `alternate` in `display_view` (§3), `off` or
+  `on`: the time cell shows the club, time, diff and place in turn. A client that
+  ignores it keeps its columns, as before.
 
 - **Added since v2, additive**: `canvas` in `display_view` (§3), the rectangle of
   its screen a TV draws the board in, or `null`. A client that ignores it draws the

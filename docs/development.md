@@ -170,6 +170,9 @@ All frontend assets are served locally — no internet is required at the pool. 
 | Share Tech Mono | SIL OFL 1.1 |
 | Orbitron | SIL OFL 1.1 |
 | Roboto Mono | SIL OFL 1.1 |
+| Silkscreen | SIL OFL 1.1 |
+| Tiny5 | SIL OFL 1.1 |
+| Pixelify Sans | SIL OFL 1.1 |
 | xterm.js 5.3.0 | MIT |
 | Tabler Icons | MIT |
 | jQuery 1.12.4 | MIT |

@@ -720,6 +720,41 @@ faces to the fallback. `resolve_family()` therefore matches ignoring spaces and
 case. See that directory's [README](../shared/static/fonts/README.md) for
 provenance, licences, and the variable-font caveat.
 
+### LED walls
+
+An LED wall's HDMI sending card shows one rectangle of the picture. Three things
+let the board fit one, all in `board.py`:
+
+- **The canvas.** Settings → Displays → TVs → *Screen area* sends the rectangle as
+  `display_view` → `canvas`; `set_canvas` lays the board out in it and every size
+  is taken from it instead of the window (`area()`).
+- **Three columns.** When `0:00.00` would not stay readable in the six-column time
+  cell (`_too_narrow`), the club, diff and place columns go and the time takes their
+  room (`compact`). A TV set to *Time, diff, position in turn* (`alternate`) takes
+  the same three columns at any size, and its time cell shows the club before the
+  start, then the time, diff and place in turn, every row on one timer.
+- **The pixel face.** Rows under `_PIXEL_ROW` (32px) draw the TV's LED font at
+  multiples of its grid with no smoothing (`pixel`, `FitLabel.set_pixel_grid`): a
+  smooth font at 5px smears into grey half-lit LEDs. Each size is the largest step
+  whose whole line fits the row (`Config.pixel_px`). The header shortens `EV`/`HT`
+  to `E`/`H`, or drops them, and loses its lines and the wall clock. A club gets its
+  column only when four characters fit at the row's size.
+- **The LED font**, per TV (`display_view` → `pixel_font`, `theme.PIXEL_FACES`):
+  Silkscreen, wide capitals on an 8px grid and the most legible, but without some
+  Central European letters (`ł`, `č`, `ř`), which Qt borrows from another face;
+  Tiny5, narrow with lower-case, 8px, a third more letters to the row; Pixelify
+  Sans, lower-case on an 11px grid, which needs 13px rows for 11px and 26px for 22.
+
+A swimmer's name too long for its row can be shortened on any TV, wall or not
+(`display_view` → `short_names`): `first` cuts the first name to initials
+(`J. Tremblay`) and `last` the last name (`Julie T.`), from the first name the
+server sends on its own (`lane_first<i>`), never split by guesswork; a name that
+fits stays whole (`FitLabel.set_shorter`). On a wall nothing slides open at the
+start: a 500ms slide moves in whole-LED jumps.
+
+Eight lanes need rows of about 10 pixels, so a wall 96 pixels tall or more; at 64
+the rows are shorter than the face's smallest size.
+
 ## Font sizing
 
 Nothing is sized in absolute pixels. Every size derives from the window, so the

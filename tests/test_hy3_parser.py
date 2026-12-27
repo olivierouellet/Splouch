@@ -114,6 +114,7 @@ def test_a_seeded_export_gives_the_start_list(tmp_path):
         1: {
             3: {
                 "name": "Jane Smith",
+                "first": "Jane",
                 "club": "AQUA",
                 "seed_time": "00:00:26.29",
                 "seed_course": "",
@@ -124,6 +125,7 @@ def test_a_seeded_export_gives_the_start_list(tmp_path):
         2: {
             0: {
                 "name": "Mary Doe",
+                "first": "Mary",
                 "club": "AQUA",
                 "seed_time": "00:02:05.34",
                 "seed_course": "",
