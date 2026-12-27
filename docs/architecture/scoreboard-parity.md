@@ -232,6 +232,21 @@ HDMI sending card shows on the wall, and every size is taken from that rectangle
 the window. A Pi on the card is simpler than a browser in kiosk mode, so `/live` always
 draws the whole page.
 
+The three-column board is Qt only too. A canvas too narrow for `0:00.00` to stay 12px in the
+time column, or a TV set to *Time, diff, position in turn* (`display_view` → `alternate`),
+drops the club, diff and place columns and gives their room to the time. Alternating, the
+time cell shows the club before the start, the clock while the lane swims, then the time,
+diff and place in turn on one shared timer; nothing slides open at the start, and the lap
+count is not shown.
+
+Rows under 32px tall take the pixel face too, Qt only: every shrink-to-fit cell draws the
+TV's LED font (Silkscreen, Tiny5 or Pixelify Sans, `display_view` → `pixel_font`) at
+multiples of its grid with no smoothing, the header shortens `EV`/`HT` to a blue `E`/`H`
+and drops its lines and the wall clock, and the column switches measure the time and the
+club at the pixel size the row gives them: a club that does not fit loses its column to the
+name rather than being cut. A smooth font at 5px smears into grey on an LED wall; this lights whole
+LEDs. Eight lanes need at least about 10px rows, so a wall of 96 pixels or more.
+
 | Padding | `/live` | Qt board | Status |
 | --- | --- | --- | --- |
 | name cell | `0 2vw` | 2% of row width, left and right | match |

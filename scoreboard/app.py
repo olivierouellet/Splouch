@@ -286,6 +286,8 @@ class ScoreboardApp:
             self.window.set_lane_direction(old_window.lane_direction)
             self.window.set_event_name_style(old_window.event_name_style)
             self.window.set_canvas(old_window.canvas)
+            self.window.set_alternate(old_window.alternate)
+            self.window.set_pixel_face(old_window.cfg.pixel_face)
             if self.view != "live":
                 self.window.set_view_mode(self.view)
                 if self.view == "results" and self._last_results:
@@ -493,6 +495,8 @@ class ScoreboardApp:
         self.window.set_canvas(_canvas_of(data.get("canvas")))
         self.window.set_lane_direction(str(data.get("lane_direction", "up")))
         self.window.set_event_name_style(str(data.get("event_name", "short")))
+        self.window.set_alternate(data.get("alternate") == "on")
+        self.window.set_pixel_face(str(data.get("pixel_font", "")))
         sort = "place" if data.get("results_sort") == "place" else "lane"
         resort = sort != self.sort
         self.sort = sort

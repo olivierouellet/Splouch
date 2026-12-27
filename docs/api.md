@@ -83,7 +83,7 @@ same reason.
 | `reset` | `{}` | what is on the board is stale — clear it (§2.2) |
 | `reload` | `{}` | settings/theme changed — client should re-fetch config and redraw |
 | `update` | `{ "target": "<ref>" }` | move to *ref* and restart (native clients only) |
-| `display_view` | `{ "view": "live"\|"results"\|"next"\|"schedule", "ready": bool, "lane_direction": "up"\|"down", "results_sort": "lane"\|"place", "event_name": "long"\|"short", "canvas": { "x", "y", "width", "height" }\|null }` | to one TV only: what to show and how; sent after `register` and on every change (native clients only) |
+| `display_view` | `{ "view": "live"\|"results"\|"next"\|"schedule", "ready": bool, "lane_direction": "up"\|"down", "results_sort": "lane"\|"place", "event_name": "long"\|"short", "alternate": "off"\|"on", "pixel_font": "silkscreen"\|"tiny5"\|"pixelify", "canvas": { "x", "y", "width", "height" }\|null }` | to one TV only: what to show and how; sent after `register` and on every change (native clients only) |
 | `identify` | `{ "active": bool, "seconds"?: int }` | to one TV only: turn the wall clock green for *seconds*, or stop early (native clients only) |
 
 #### 2.1 `meet_live`
@@ -198,6 +198,18 @@ the pool's move no TV. By place, first place is the top row whichever way the
 lanes run. `event_name` is the TV's too, and has no pool setting: every TV starts
 `short`, which shows `event_name_short` in the header, and `long` shows `event_name`,
 for a large TV with room for it.
+
+`alternate` is the TV's too, and starts `off`. `on` puts the board on three columns
+(lane, name, time) and its time cell shows the club before the start, the race clock
+while the lane swims, then the time, the diff and the place in turn, every lane
+together; the lap count, which shares the diff's cell, is not shown. A TV whose
+canvas is too narrow for a time to stay readable in the six-column board takes the
+three columns by itself, alternating or not.
+
+`pixel_font` is the TV's too, and starts `silkscreen`: the face it draws once its
+rows are under 32 pixels tall, as on an LED wall's canvas — Silkscreen (wide
+capitals), Tiny5 (narrow, lower-case) or Pixelify Sans (lower-case, for rows of 13
+pixels and up).
 
 `canvas` is the part of the TV's screen the board draws in, in pixels of its own
 output: `null` for the whole screen, which every TV starts on. It is for an LED wall,
@@ -1199,6 +1211,13 @@ can tell the console has stopped talking to it. Faces, both palettes: `family`
   `update_scoreboard`, `next_heats` (§5.3) and the results body, and `event_name` in
   `display_view` (§3), set per TV under Displays → TVs, `short` unless set otherwise.
   A client that ignores both shows the long name, as before.
+
+- **Added since v2, additive**: `pixel_font` in `display_view` (§3), the face a TV
+  draws on an LED wall. A client that ignores it keeps its own fonts.
+
+- **Added since v2, additive**: `alternate` in `display_view` (§3), `off` or
+  `on`: the time cell shows the club, time, diff and place in turn. A client that
+  ignores it keeps its columns, as before.
 
 - **Added since v2, additive**: `canvas` in `display_view` (§3), the rectangle of
   its screen a TV draws the board in, or `null`. A client that ignores it draws the

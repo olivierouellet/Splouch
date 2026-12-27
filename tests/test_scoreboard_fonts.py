@@ -59,5 +59,14 @@ def test_every_ttf_has_a_licence_file():
     licences = os.listdir(os.path.join(FONT_DIR, "licenses"))
     assert licences, "licenses/ must not be empty"
     assert all(f.endswith(".txt") for f in licences)
-    for stem in ("DSEG", "Orbitron", "OverpassMono", "RobotoMono", "ShareTechMono"):
+    for stem in (
+        "DSEG",
+        "Orbitron",
+        "OverpassMono",
+        "RobotoMono",
+        "ShareTechMono",
+        "Silkscreen",
+        "Tiny5",
+        "PixelifySans",
+    ):
         assert any(f.startswith(stem) for f in licences), f"no licence for {stem}"

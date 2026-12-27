@@ -92,6 +92,8 @@ def test_a_new_tv_starts_live(server):
             "lane_direction": "up",
             "results_sort": "lane",
             "event_name": "short",
+            "alternate": "off",
+            "pixel_font": "silkscreen",
             "canvas": None,
         },
     }
@@ -193,6 +195,7 @@ def test_a_tv_starts_on_short_event_names(server):
         ("lane_direction", "sideways"),
         ("results_sort", "x"),
         ("event_name", "tiny"),
+        ("alternate", "yes"),
         ("name", "up"),
     ],
 )
