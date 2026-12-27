@@ -350,6 +350,67 @@ def test_the_lap_timer_runs_only_on_splits(make_board):
     assert not board._lap_timer.isActive()
 
 
+@pytest.mark.parametrize("layout", ["compact", "alternate"])
+def test_three_columns_run_no_clock_in_a_lane(make_board, qt_app, layout):
+    """Three columns: the header's clock is the only one. Between splits a lane
+    shows its lap in blue, the split while the console holds it, its time at the
+    end."""
+    board = make_board(show_laps=True)
+    if layout == "compact":
+        board.set_canvas((0, 0, 192, 96))
+    else:
+        board.set_alternate(True)
+    board.apply_update(RACE)
+    board.apply_update(SPLIT)
+    board._tick_clock()
+    _settle(qt_app)
+    assert not board.rows[0].delta_label.isVisibleTo(board.rows[0])
+    cell = board.rows[0].time_label
+    assert board.chrono_label.text()
+    assert cell.text() == "5"
+    assert board.cfg.color("header_label") in cell.styleSheet(), "the lap in blue"
+    board._tick_clock()
+    assert cell.text() == "5", "the ticker leaves it alone"
+    board.apply_update({"lane_running1": False, "lane_time1": "1:12.10"})
+    assert cell.text() == "1:12.10", "the split, held"
+    board.apply_update({"lane_running1": True, "lane_splits1": 6})
+    board._tick_clock()
+    assert cell.text() == "6"
+    board.apply_update(
+        {"lane_running1": False, "lane_time1": "2:21.50", "lane_splits1": 8}
+    )
+    assert cell.text() == "2:21.50"
+    assert board.rows[0].time_text() == "2:21.50"
+
+
+def test_three_columns_laps_off_leave_the_lane_empty_between_splits(make_board, qt_app):
+    board = make_board(show_laps=False)
+    board.set_canvas((0, 0, 192, 96))
+    board.apply_update(RACE)
+    board.apply_update(SPLIT)
+    board._tick_clock()
+    _settle(qt_app)
+    assert board.rows[0].time_label.text() == ""
+    board.apply_update({"lane_running1": False, "lane_time1": "1:12.10"})
+    assert board.rows[0].time_label.text() == "1:12.10"
+
+
+def test_a_lane_stopped_by_the_board_keeps_the_clock(make_board, qt_app):
+    """No time from the console: the lane freezes where the clock was, never on
+    the lap it was showing."""
+    board = make_board(show_laps=True)
+    board.set_canvas((0, 0, 192, 96))
+    board.apply_update(RACE)
+    board.apply_update(SPLIT)
+    board._tick_clock()
+    clock = board.chrono_label.text()
+    _settle(qt_app)
+    assert board.rows[0].time_label.text() == "5"
+    board.stop_clock()
+    assert board.rows[0].time_text() == clock
+    assert board.rows[0].time_label.text() == clock
+
+
 def test_the_app_hands_lane_times_to_the_board(qt_app, monkeypatch):
     from scoreboard.app import ScoreboardApp
     from scoreboard.client import ServerLink

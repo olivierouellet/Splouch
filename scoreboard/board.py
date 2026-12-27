@@ -347,6 +347,9 @@ class LaneRow(QFrame):
         self._lap_turn = False
         self._phase = 0
         self._time_text = ""
+        # The race clock's last value, from the board's ticker: what the cell shows
+        # while the lane swims, unless its lap has the turn (`_cell_content`).
+        self._clock_text = ""
         self._cell_kind = "time"
         self._podium_anim = None
         self._time_anim = None
@@ -535,23 +538,28 @@ class LaneRow(QFrame):
             self._paint_cell()
 
     def _cell_content(self) -> tuple[str, str]:
-        """(kind, text) for the time cell: `time`, `gap`, `place` or `club`.
+        """(kind, text) for the time cell: `clock`, `time`, `lap`, `gap`, `place`
+        or `club`.
 
         Without alternating it is always the time. Alternating, a lane with no time
         yet shows its club — the start list, before the start — and a finished one
         the gap or the place in their turn, its time when it has neither."""
         if self.running:
-            # On splits only, back in the water after a split's hold. With a lap to
-            # turn to — laps on, and no diff column already showing it — the split
-            # and the lap in turn; without one the cell is empty until the next
-            # touch: the split stood for as long as the console held it.
+            # Swimming, between splits; the split stood for as long as the console
+            # held it. The lap, when laps are on and no diff column shows it.
             own_column = self.delta_label.isVisibleTo(self)
             lap = self.delta_label.text() if self._lap_shown and not own_column else ""
-            if not lap:
-                return "time", ""
-            if self._lap_turn:
+            if self.three and not self.splits:
+                # Three columns run no clock in a lane — the header's is the one
+                # clock: the lap alone, or nothing until the next touch.
+                return ("lap", lap) if lap else ("time", "")
+            # The clock, or on splits only the last split in turn with the lap,
+            # or nothing.
+            if lap and self._lap_turn:
                 return "lap", lap
-            return "time", self._time_text
+            if not self.splits:
+                return "clock", self._clock_text
+            return "time", self._time_text if lap else ""
         if not self.alternate:
             return "time", self._time_text
         if not self._time_text:
@@ -563,10 +571,7 @@ class LaneRow(QFrame):
         return "time", self._time_text
 
     def _paint_cell(self):
-        """Write the time cell, unless the race clock owns it (`running`, and the
-        lane times are not on splits only)."""
-        if self.running and not self.splits:
-            return
+        """Write the time cell: what `_cell_content` says it shows now."""
         kind, text = self._cell_content()
         if kind != self._cell_kind:
             self._cell_kind = kind
@@ -575,7 +580,9 @@ class LaneRow(QFrame):
             self.time_label.setFont(QFont(family.get(kind, cfg.timing_family)))
             if kind != "time":
                 self._stop_time_flash()
-            if kind == "gap":
+            if kind == "clock":  # grey while it runs, as `.time-running` is
+                self._style_time(_TIME_RUNNING)
+            elif kind == "gap":
                 better = self._delta_better
                 self._style_time(cfg.color("delta_better" if better else "delta_worse"))
             elif kind == "lap":  # the header's accent blue, as the lap column has it
@@ -590,8 +597,14 @@ class LaneRow(QFrame):
         """The lane's time: the clock while it runs, else its own, whatever an
         alternating cell is showing."""
         if self.running and not self.splits:
-            return self.time_label.text()
+            return self._clock_text
         return self._time_text
+
+    def show_clock(self, text: str):
+        """The race clock's new value, from the board's ticker."""
+        self._clock_text = text
+        if self._cell_kind == "clock":
+            self.time_label.setText(text)
 
     def set_splits(self, splits: bool):
         """Lane times on splits only, or on the running clock."""
@@ -831,22 +844,19 @@ class LaneRow(QFrame):
         split locks. Without it a live clock and a frozen lap look identical.
         """
         was, self.running = self.running, bool(running)
-        if self.running and self.splits:
-            # No clock in the lane: whatever split it has, in the time colour.
+        if self.running:
+            # The clock in grey, or on splits only whatever split the lane has, in
+            # the time colour — either one in turn with its lap when it has one.
             self._stop_time_flash()
+            if not self.splits:
+                self._clock_text = self.time_label.text()
             self._paint_cell()
-        elif self.running:
-            self._stop_time_flash()
-            if self._cell_kind != "time":
-                self._cell_kind = "time"
-                self.time_label.setFont(QFont(self.cfg.timing_family))
-            self._style_time(_TIME_RUNNING)
         elif was:
             # Frozen where the clock left it, until the console's own time for the
-            # lane arrives — what `stop_clock` promises. On splits only the lane
-            # already holds its own time, and the cell may be showing a lap.
+            # lane arrives — what `stop_clock` promises. Not off the cell: it may be
+            # showing the lap. On splits only the lane already holds its own time.
             if not self.splits:
-                self._time_text = self.time_label.text()
+                self._time_text = self._clock_text
             self._flash_time()
             self._paint_cell()
 
@@ -887,7 +897,13 @@ class LaneRow(QFrame):
         self._cell_kind = "time"
         self.time_label.setFont(QFont(self.cfg.timing_family))
         self._style_time(self.cfg.color("time"))
-        self._paint_cell()  # alternating, the club's turn: nothing timed yet
+        # Alternating, the club's turn: nothing timed yet. Not a lane the console
+        # still has running: the ticker writes into it, and its grey comes back
+        # with the next frame, as the browser's `time-running` does.
+        if self.running and not self.splits:
+            self._cell_kind = "clock"
+        else:
+            self._paint_cell()
         self.set_row_height(self.height())
 
     def lap_for(self, snapshot: dict):
@@ -2417,7 +2433,7 @@ class BoardWindow(QWidget):
         self.chrono_label.setText(text)
         for row in self.rows:
             if row.running and not row.splits:
-                row.time_label.setText(text)
+                row.show_clock(text)
 
     def _sync_clock(self):
         """Run the ticker only while at least one lane is actually swimming.

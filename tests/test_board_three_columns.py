@@ -140,14 +140,16 @@ def test_the_club_waits_in_the_time_cell_before_the_start(board, qt_app):
     assert not board.rows[0].club_label.isVisible()
 
 
-def test_the_race_clock_owns_the_cell_while_the_lane_swims(board, qt_app):
+def test_a_swimming_lane_runs_no_clock_of_its_own(board, qt_app):
+    """The header's clock is the race's; the lane waits for its first split,
+    neither the clock nor the club in its cell."""
     board.set_alternate(True)
     board.apply_update(START_LIST)
     board.apply_update({"running_time": "12.30", "lane_running1": True})
     _settle(qt_app)
     board._tick_clock()
-    assert board.rows[0].time_label.text() == board.chrono_label.text()
-    assert board.rows[0].time_label.text() != "CNQ"
+    assert board.chrono_label.text()
+    assert board.rows[0].time_label.text() == ""
 
 
 def test_a_finished_lane_turns_time_gap_place_together(board, qt_app):

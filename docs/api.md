@@ -221,7 +221,9 @@ CSV meet — is shrunk.
 swimming lane, as on the browser board. `splits` leaves the header's clock the only
 one running: a lane shows its split (`lane_time<i>`) while the console holds it,
 then — where laps are counted and there is no diff column to show them — its split
-and its lap count in turn until the next touch, or nothing.
+and its lap count in turn until the next touch, or nothing. On three columns (an LED
+wall, or `alternate`) no lane runs a clock on `running` either: a lane shows its
+split while the console holds it, its lap count in between, or nothing.
 
 `canvas` is the part of the TV's screen the board draws in, in pixels of its own
 output: `null` for the whole screen, which every TV starts on. It is for an LED wall,

@@ -16,8 +16,10 @@ panels. Everything below is set per TV, in **Settings → Displays → TVs**.
 
 Below 32 pixels a row, the board switches to the LED font by itself, drawn on whole
 pixels with no smoothing. On a narrow wall it drops to three columns (lane, name,
-time), keeping the club when four letters fit. The other choices in the row help on
-a wall too:
+time), keeping the club when four letters fit. There, only the header's clock runs:
+each lane shows its split while the console holds it, its lap count in between when
+laps are counted, and its time at the end. The other choices in the row help on a
+wall too:
 
 - **Time, diff, position in turn** shows the club before the start, then the time, the
   diff and the place in turn in the time column.
