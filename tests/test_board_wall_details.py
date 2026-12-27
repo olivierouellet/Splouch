@@ -540,3 +540,18 @@ def test_the_menu_hint_draws_its_arrows_or_says_them(make_board, qt_app, face, a
     if face == "silkscreen":
         font = board.cfg.sized(board.menu.hint.font(), 10, 20)
         assert font.families()[1:] == [board.cfg.pixel_fallback] == ["Tiny5"]
+
+
+def test_a_narrow_wall_hints_the_keys_alone(make_board, qt_app):
+    """192 pixels cannot hold the sentence: the keys alone, rather than a hint
+    cut off before the key it ends on. A TV keeps the sentence."""
+    board = make_board()
+    board.menu.refresh()
+    _settle(qt_app)
+    assert board.menu.hint.text() == board.cfg.strings["menu_close"]
+    board.set_canvas((0, 0, 192, 96))
+    board.menu.refresh()
+    _settle(qt_app)
+    hint = board.menu.hint
+    assert hint.text() == board.cfg.strings.get("menu_keys", "Esc · ↑↓ · Enter")
+    assert hint.fontMetrics().horizontalAdvance(hint.text()) <= hint.width()

@@ -93,6 +93,7 @@ DEFAULT_STRINGS = {
     "menu_quit": "Quit to the desktop",
     "menu_close": "Esc to close · ↑↓ to choose · Enter to confirm",
     "menu_arrows": "up/down",
+    "menu_keys": "Esc · ↑↓ · Enter",
     "menu_this": "This display",
     "menu_server": "Server",
     "menu_link": "Link",

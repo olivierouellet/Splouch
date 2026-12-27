@@ -25,7 +25,7 @@ Three things shape the design:
 """
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import QFrame, QLabel, QSizePolicy, QWidget
 
 from .theme import Config
@@ -195,10 +195,6 @@ class OperatorMenu(QWidget):
         self.note.setVisible(bool(self._note))
         self.output.setText("\n".join(self._log[-6:]))
         self.output.setVisible(bool(self._log))
-        hint = self._string("menu_close")
-        if self.cfg.pixel and not self.cfg.pixel_arrows:
-            hint = hint.replace("↑↓", self._string("menu_arrows", "up/down"))
-        self.hint.setText(hint)
         self.hint.setVisible(not self._busy)
         self._paint_items()
         self._layout()
@@ -342,6 +338,19 @@ class OperatorMenu(QWidget):
 
         y = bottom
         place(self.hint, _ROW_HINT, shown=not self._busy)
+        # The sentence, or on a wall too narrow for it the keys alone: a hint cut
+        # off at the edge loses the very key it ends on.
+        hint = self._hint("menu_close")
+        if QFontMetrics(self.hint.font()).horizontalAdvance(hint) > inner:
+            hint = self._hint("menu_keys")
+        self.hint.setText(hint)
+
+    def _hint(self, key: str) -> str:
+        """The hint *key*, its ↑↓ in words on an LED font that has no arrows."""
+        hint = self._string(key)
+        if self.cfg.pixel and not self.cfg.pixel_arrows:
+            hint = hint.replace("↑↓", self._string("menu_arrows", "up/down"))
+        return hint
 
 
 def _bold(font: QFont) -> QFont:
