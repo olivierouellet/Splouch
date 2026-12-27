@@ -25,7 +25,8 @@ from test_lenex_rounds import finals, pi  # noqa: F401 — the fixtures
         ("Julie Tremblay", "Julie", "first", "J. Tremblay"),
         ("Julie Tremblay", "Julie", "last", "Julie T."),
         ("Marie-Ève Côté", "Marie-Ève", "first", "M-È Côté"),
-        ("Anne Marie Roy", "Anne Marie", "first", "A. M. Roy"),
+        ("Anne Marie Roy", "Anne Marie", "first", "A M Roy"),
+        ("Marie-Ève Anne Roy", "Marie-Ève Anne", "first", "M-È A Roy"),
         ("Lou van den Hoogenband", "Lou", "first", "L. van den Hoogenband"),
         ("Julie Tremblay", "Julie", "off", ""),
         ("Aqua Club A", "", "first", ""),  # a relay: no first name

@@ -259,8 +259,9 @@ def short_name(name: str, first: str, style: str) -> str:
     """*name* with its first name (`first`) or its last name (`last`) cut to
     initials — `J. Tremblay`, `Julie T.` — or '' when it cannot be: no style, no
     first name to split on (a relay, a Hytek CSV meet), or a name that does not
-    start with it. A hyphenated first name keeps each part's initial, without dots:
-    `Marie-Ève` is `M-È`."""
+    start with it. A double first name keeps each part's initial, without dots and
+    with the hyphen or the space between them: `Marie-Ève` is `M-È`, `Anne Marie`
+    `A M`."""
     first, name = (first or "").strip(), (name or "").strip()
     if style not in ("first", "last") or not first or not name.startswith(first):
         return ""
@@ -269,11 +270,11 @@ def short_name(name: str, first: str, style: str) -> str:
         return ""
     if style == "last":
         return f"{first} {last[0]}."
+    words = first.split()
+    if len(words) == 1 and "-" not in first:
+        return f"{first[0]}. {last}"
     initials = " ".join(
-        "-".join(part[0] for part in word.split("-") if part)
-        if "-" in word
-        else f"{word[0]}."
-        for word in first.split()
+        "-".join(part[0] for part in word.split("-") if part) for word in words
     )
     return f"{initials} {last}"
 

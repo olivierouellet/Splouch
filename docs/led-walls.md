@@ -23,7 +23,8 @@ wall too:
 
 - **Time, diff, position in turn** shows the club before the start, then the time, the
   diff and the place in turn in the time column.
-- **Names** shortens a name too long for its row: *J. Tremblay* or *Julie T.*.
+- **Names** shortens a name too long for its row: *J. Tremblay*, *M-È Côté*, *A M Roy*
+  or *Julie T.*.
 - **Lane times → Splits only** stops the clock running in every lane: only the
   header's runs. Each lane shows its split while the console holds it; with lap
   counts on, the split and the lap then take turns until the next touch, and

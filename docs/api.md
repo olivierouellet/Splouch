@@ -213,9 +213,9 @@ pixels and up).
 
 `short_names` is the TV's too, and starts `off`: a swimmer's name too long for its
 row is shrunk, as it always was. `first` cuts the first name to initials
-(`J. Tremblay`, `M-È Côté`) and `last` the last name (`Julie T.`), from
-`lane_first<i>` (§5.1); a name with no first name on its own — a relay, a Hytek
-CSV meet — is shrunk.
+(`J. Tremblay`; a double one without dots, `M-È Côté`, `A M Roy`) and `last` the
+last name (`Julie T.`), from `lane_first<i>` (§5.1); a name with no first name on
+its own — a relay, a Hytek CSV meet — is shrunk.
 
 `lane_times` is the TV's too, and starts `running`: the race clock runs in every
 swimming lane, as on the browser board. `splits` leaves the header's clock the only
