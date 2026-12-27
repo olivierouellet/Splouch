@@ -1576,7 +1576,8 @@ function canvasDisplay(el) {
     var row = el.closest('[data-canvas]');
     var body = { device_id: _tvId(el), x: 0, y: 0, width: 0, height: 0 };
     row.querySelectorAll('[data-canvas-key]').forEach(function (input) {
-        if (!input.disabled) body[input.getAttribute('data-canvas-key')] = parseInt(input.value, 10) || 0;
+        if (!input.disabled)
+            body[input.getAttribute('data-canvas-key')] = parseInt(input.value, 10) || 0;
     });
     row.removeAttribute('data-canvas-edited');
     _tvPost('/display_canvas', body);
