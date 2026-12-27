@@ -85,14 +85,17 @@ MEET = """<?xml version="1.0" encoding="UTF-8"?>
 INFO = {"name": "Database Meet", "sessions": [{"date": "2026-12-19"}]}
 
 
-def _swimmer(name, club="AQUA", seed="", course="SCM", swimmers=()):
-    return {
+def _swimmer(name, club="AQUA", seed="", course="SCM", swimmers=(), first=None):
+    lane = {
         "name": name,
         "club": club,
         "seed_time": seed,
         "entrycourse": course,
         "swimmers": list(swimmers),
     }
+    if first is not None:  # what read_meet gives; the hand-built fixtures leave it out
+        lane["first"] = first
+    return lane
 
 
 def _heat_db(hid, status="", daytime="", lanes=None, results=None):
@@ -943,14 +946,14 @@ def test_the_queries_read_mms_layout(mm_pg):
                     "6001",
                     "OFFICIAL",
                     "08:30",  # 08:29:59.999998, to the minute as MM exports it
-                    {3: _swimmer("Jane Smith", seed="00:00:31.00")},
+                    {3: _swimmer("Jane Smith", seed="00:00:31.00", first="Jane")},
                     {3: {"time": "00:00:30.12", "status": ""}},
                 ),
                 2: _heat_db(
                     "6002",
                     "UNOFFICIAL",
                     "08:33",
-                    {4: _swimmer("Mary Doe", seed="00:00:29.50")},
+                    {4: _swimmer("Mary Doe", seed="00:00:29.50", first="Mary")},
                     {4: {"time": "00:00:29.90", "status": ""}},
                 ),
             },
