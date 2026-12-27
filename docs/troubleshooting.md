@@ -268,6 +268,42 @@ hold **Set**, then **Scan** again. A Pi installed before this needs a reinstall 
 
 </details>
 
+<details>
+<summary><strong>A TV's screen stays black, says "out of range", or shows the board tiny</strong></summary>
+
+**How it looks.** A small screen (800 × 480, 1024 × 600…) or one plugged in through a
+DVI adapter, a KVM switch or an LED controller shows no picture, a "no signal" or
+"out of range" message, or the whole board shrunk and blurred.
+
+**Why.** The Pi sends the resolution the screen reports over its cable (its EDID).
+Some adapters, switches and controllers do not pass that report on, and the Pi then
+guesses, usually 1920 × 1080, which a small screen cannot show. The board itself
+needs nothing: it fills whatever resolution it gets.
+
+**First, the cable.** DVI-D (and DVI-I) carry the same picture as HDMI, so a plain
+HDMI-to-DVI cable or adapter works. A DVI-A port, or a screen that is analogue (VGA)
+behind a DVI plug, needs an active HDMI-to-VGA converter instead.
+
+**Fix.** Tell the Pi the screen's resolution. On the TV Pi, add this to the end of the
+single line in `/boot/firmware/cmdline.txt` (a space before it, no new line), with
+your screen's own resolution, then reboot:
+
+```text
+video=HDMI-A-1:800x480@60
+```
+
+`HDMI-A-1` is the HDMI port nearest the power socket; use `HDMI-A-2` for the other.
+To try a mode before making it permanent, from a terminal on the Pi's desktop:
+
+```bash
+wlr-randr                                      # lists the outputs and the modes they offer
+wlr-randr --output HDMI-A-1 --mode 800x480     # until the next reboot
+```
+
+A mode the screen does not list can still be forced with `--custom-mode 800x480@60`.
+
+</details>
+
 ---
 
 <a id="troubleshooting-fr"></a>
@@ -552,5 +588,43 @@ mondial, où certains canaux 5 GHz sont coupés.
 **Solution.** **Réglages → Réseau → Pays** (au-dessus de la liste WiFi) : choisir le
 pays et maintenir **Définir**, puis **Analyser** à nouveau. Un Pi installé avant ceci
 doit d'abord être réinstallé.
+
+</details>
+
+<details>
+<summary><strong>L'écran d'un téléviseur reste noir, affiche « hors plage », ou montre le tableau minuscule</strong></summary>
+
+**Symptôme.** Un petit écran (800 × 480, 1024 × 600…) ou un écran branché par un
+adaptateur DVI, un commutateur KVM ou un contrôleur de mur à DEL n'affiche rien, un
+message « pas de signal » ou « hors plage », ou tout le tableau réduit et flou.
+
+**Cause.** Le Pi envoie la résolution que l'écran annonce par son câble (son EDID).
+Certains adaptateurs, commutateurs et contrôleurs ne la transmettent pas ; le Pi
+devine alors, en général 1920 × 1080, qu'un petit écran ne peut pas afficher. Le
+tableau, lui, n'a besoin de rien : il remplit la résolution qu'il reçoit.
+
+**D'abord, le câble.** Le DVI-D (et le DVI-I) transporte la même image que le HDMI :
+un simple câble ou adaptateur HDMI-DVI suffit. Un port DVI-A, ou un écran analogique
+(VGA) derrière une prise DVI, demande plutôt un convertisseur actif HDMI-VGA.
+
+**Solution.** Indiquer au Pi la résolution de l'écran. Sur le Pi du téléviseur, ajouter
+ceci à la fin de l'unique ligne de `/boot/firmware/cmdline.txt` (une espace avant,
+sans retour à la ligne), avec la résolution de votre écran, puis redémarrer :
+
+```text
+video=HDMI-A-1:800x480@60
+```
+
+`HDMI-A-1` est le port HDMI le plus proche de l'alimentation ; `HDMI-A-2` l'autre.
+Pour essayer un mode avant de le rendre permanent, depuis un terminal sur le bureau
+du Pi :
+
+```bash
+wlr-randr                                      # liste les sorties et leurs modes
+wlr-randr --output HDMI-A-1 --mode 800x480     # jusqu'au prochain redémarrage
+```
+
+Un mode que l'écran ne liste pas peut quand même être forcé avec
+`--custom-mode 800x480@60`.
 
 </details>
