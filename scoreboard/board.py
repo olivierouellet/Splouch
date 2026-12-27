@@ -1012,6 +1012,7 @@ class Badge(QLabel):
         self.at_top = at_top
         self._tint = "#ffffff"
         self._cfg = Config()
+        self._text = ""
         self.hide()
 
     def apply_theme(self, cfg: Config, tint: str, text: str | None = None):
@@ -1044,6 +1045,7 @@ class Badge(QLabel):
         is exactly what an official still wants to read while the link is down.
         """
         width, height = area.width(), area.height()
+        self.setText(self._shown())
         self.setFont(self._cfg.sized(self.font(), height * 0.022, height * 0.11))
         self.adjustSize()
         pad_x, pad_y = int(width * 0.025), int(height * 0.006)
@@ -1053,9 +1055,18 @@ class Badge(QLabel):
         y = top_offset + margin if self.at_top else height - h - margin
         self.setGeometry(area.x() + (width - w) // 2, area.y() + y, w, h)
 
+    def _shown(self) -> str:
+        """The text as this face draws it. No `⚠` on the pixel face: no LED font
+        has one, the pill's colour already says it, and on a wall its two
+        characters are worth more to the words."""
+        if self._cfg.pixel:
+            return self._text.replace("⚠", "").strip()
+        return self._text
+
     def show_text(self, text: str, area: QRect, top_offset: int = 0):
         """Set the text and place it, or hide the badge when *text* is empty."""
-        self.setText(text)
+        self._text = text
+        self.setText(self._shown())
         self.setVisible(bool(text))
         if text:
             self.place(area, top_offset)

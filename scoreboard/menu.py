@@ -195,7 +195,10 @@ class OperatorMenu(QWidget):
         self.note.setVisible(bool(self._note))
         self.output.setText("\n".join(self._log[-6:]))
         self.output.setVisible(bool(self._log))
-        self.hint.setText(self._string("menu_close"))
+        hint = self._string("menu_close")
+        if self.cfg.pixel and not self.cfg.pixel_arrows:
+            hint = hint.replace("↑↓", self._string("menu_arrows", "up/down"))
+        self.hint.setText(hint)
         self.hint.setVisible(not self._busy)
         self._paint_items()
         self._layout()

@@ -437,3 +437,38 @@ def test_the_app_hands_lane_times_to_the_board(qt_app, monkeypatch):
         assert app.window.rows[0].splits
     finally:
         app.link.stop()
+
+
+# ── What the LED fonts lack ──────────────────────────────────────────────────
+
+
+def test_a_wall_badge_drops_the_warning_sign(make_board, qt_app):
+    board = make_board()
+    board.set_test_mode(True)
+    assert board.test_badge.text().startswith("⚠")
+    board.set_canvas((0, 0, 192, 96))
+    _settle(qt_app)
+    assert (
+        board.test_badge.text()
+        == board.cfg.strings["test_session"].replace("⚠", "").strip()
+    )
+    board.set_canvas(None)
+    _settle(qt_app)
+    assert board.test_badge.text().startswith("⚠"), "back on the TV"
+
+
+@pytest.mark.parametrize(
+    "face, arrows", [("silkscreen", True), ("tiny5", True), ("pixelify", False)]
+)
+def test_the_menu_hint_draws_its_arrows_or_says_them(make_board, qt_app, face, arrows):
+    board = make_board()
+    board.set_pixel_face(face)
+    board.set_canvas((0, 0, 192, 96))
+    board.menu.refresh()
+    _settle(qt_app)
+    hint = board.menu.hint.text()
+    assert ("↑↓" in hint) == arrows
+    assert ("up/down" in hint) != arrows
+    if face == "silkscreen":
+        font = board.cfg.sized(board.menu.hint.font(), 10, 20)
+        assert font.families()[1:] == [board.cfg.pixel_fallback] == ["Tiny5"]

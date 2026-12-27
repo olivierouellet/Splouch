@@ -92,6 +92,7 @@ DEFAULT_STRINGS = {
     "menu_restart": "Restart the display",
     "menu_quit": "Quit to the desktop",
     "menu_close": "Esc to close · ↑↓ to choose · Enter to confirm",
+    "menu_arrows": "up/down",
     "menu_this": "This display",
     "menu_server": "Server",
     "menu_link": "Link",
@@ -206,6 +207,21 @@ class Config:
         """The pixel face's grid: it is drawn only at multiples of this."""
         return PIXEL_FACES[self.pixel_face][1]
 
+    @property
+    def pixel_fallback(self) -> str:
+        """Where the pixel face finds the characters it lacks — the menu's arrows:
+        Tiny5, which has them, for a face on its grid, where they land on whole
+        pixels too; '' for a face on another grid, or Tiny5 itself."""
+        tiny5, grid = PIXEL_FACES["tiny5"]
+        if self.pixel_face == "tiny5" or self.pixel_grid != grid:
+            return ""
+        return resolve_family(tiny5)
+
+    @property
+    def pixel_arrows(self) -> bool:
+        """Whether the pixel face draws ↑↓, itself or from `pixel_fallback`."""
+        return self.pixel_face == "tiny5" or bool(self.pixel_fallback)
+
     def pixel_line(self) -> int:
         """The pixel face's line at its smallest step, ascent and descent: the
         least height a row or the header bar can draw it in."""
@@ -240,6 +256,8 @@ class Config:
         font = QFont(font)
         if self.pixel:
             font.setFamily(self.pixel_family)
+            if self.pixel_fallback:
+                font.setFamilies([self.pixel_family, self.pixel_fallback])
             font.setBold(False)
             font.setPixelSize(self.pixel_px(height))
             font.setStyleStrategy(QFont.StyleStrategy.NoAntialias)
