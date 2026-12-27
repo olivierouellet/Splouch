@@ -252,6 +252,29 @@ def _restyle(label, font):
     label.setFont(font)
 
 
+def short_name(name: str, first: str, style: str) -> str:
+    """*name* with its first name (`first`) or its last name (`last`) cut to
+    initials — `J. Tremblay`, `Julie T.` — or '' when it cannot be: no style, no
+    first name to split on (a relay, a Hytek CSV meet), or a name that does not
+    start with it. A hyphenated first name keeps each part's initial, without dots:
+    `Marie-Ève` is `M-È`."""
+    first, name = (first or "").strip(), (name or "").strip()
+    if style not in ("first", "last") or not first or not name.startswith(first):
+        return ""
+    last = name[len(first) :].strip()
+    if not last:
+        return ""
+    if style == "last":
+        return f"{first} {last[0]}."
+    initials = " ".join(
+        "-".join(part[0] for part in word.split("-") if part)
+        if "-" in word
+        else f"{word[0]}."
+        for word in first.split()
+    )
+    return f"{initials} {last}"
+
+
 def _rule(side: str, cfg: Config) -> str:
     """The header's one-pixel line on *side* (`.header_cell`'s divider, the bar's
     bottom edge), or nothing on the pixel face: on an LED wall it is a whole row or
@@ -307,6 +330,10 @@ class LaneRow(QFrame):
         # Room for the club column: always on a TV; on the pixel face only when four
         # characters fit at the row's size, else the name takes its room.
         self.club = True
+        # Settings → Displays → TVs → Names: 'first' or 'last' shortens that part of
+        # a name too long for its cell (`short_name`); 'off' keeps every name whole.
+        self.name_style = "off"
+        self._first = ""
         self._phase = 0
         self._time_text = ""
         self._cell_kind = "time"
@@ -460,6 +487,17 @@ class LaneRow(QFrame):
             weights = (_W_LANE, _W_NAME + _W_CLUB, 0, _W_TIME, _W_DELTA, _W_PLACE)
         for index, weight in enumerate(weights):
             self._row_layout.setStretch(index, weight)
+
+    def set_name_style(self, style: str):
+        style = style if style in ("first", "last") else "off"
+        if style != self.name_style:
+            self.name_style = style
+            self._shorten_name()
+
+    def _shorten_name(self):
+        self.name_label.set_shorter(
+            short_name(self.name_label.text(), self._first, self.name_style)
+        )
 
     def set_layout(self, three: bool, alternate: bool, club: bool = True):
         """Three columns or six, whether the time cell alternates, and whether there
@@ -768,6 +806,8 @@ class LaneRow(QFrame):
 
     def clear(self):
         self.name_label.setText("")
+        self._first = ""
+        self.name_label.set_shorter("")
         self.alt_label.setText("")
         self.alt_label.hide()
         self.club_label.setText("")
@@ -840,6 +880,8 @@ class LaneRow(QFrame):
         """Re-render from the merged scoreboard state (only this lane's keys)."""
         i = self.lane
         self.name_label.setText(snapshot.get(f"lane_name{i}", ""))
+        self._first = snapshot.get(f"lane_first{i}", "") or ""
+        self._shorten_name()
 
         alt = snapshot.get(f"lane_name_alt{i}", "")
         was_showing = self.alt_label.isVisibleTo(self)
@@ -1247,6 +1289,7 @@ class BoardWindow(QWidget):
         self.compact = False
         self.alternate = False
         self.club_column = True
+        self.name_style = "off"
         self._phase = 0
         self._phase_timer = QTimer(self)
         self._phase_timer.setSingleShot(True)
@@ -1815,6 +1858,14 @@ class BoardWindow(QWidget):
         share = _W4_CLUB / 100 if three else _W_CLUB / _COL_TOTAL_WEIGHT
         cell = width * (share - _PAD_CLUB) - 2
         return QFontMetrics(font).horizontalAdvance("0000") <= cell
+
+    def set_name_style(self, style: str):
+        """Settings → Displays → TVs → Names: shorten the first name or the last
+        name of a swimmer too long for the row, or neither."""
+        style = style if style in ("first", "last") else "off"
+        self.name_style = style
+        for row in self.rows:
+            row.set_name_style(style)
 
     def set_alternate(self, alternate: bool):
         """Settings → Displays → TVs → Time column: the club, gap and place in turn
@@ -2561,6 +2612,7 @@ class BoardWindow(QWidget):
             row.update_from(
                 {
                     f"lane_name{i}": swimmer.get("name", ""),
+                    f"lane_first{i}": swimmer.get("first", ""),
                     f"lane_name_alt{i}": swimmer.get("alt", ""),
                     f"lane_club{i}": swimmer.get("club", ""),
                 }
@@ -2629,6 +2681,7 @@ class BoardWindow(QWidget):
             row.update_from(
                 {
                     f"lane_name{i}": r.get("name", ""),
+                    f"lane_first{i}": r.get("first", ""),
                     f"lane_name_alt{i}": r.get("alt", ""),
                     f"lane_club{i}": r.get("club", ""),
                     f"lane_time{i}": r.get("time") or "—",

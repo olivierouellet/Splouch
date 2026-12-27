@@ -45,6 +45,9 @@ OPTIONS = {
     # for the theme's fonts — scoreboard/theme.py PIXEL_FACES. No pool setting:
     # every TV starts on Silkscreen.
     "pixel_font": ("silkscreen", "tiny5", "pixelify"),
+    # A name too long for its row: kept whole and shrunk ('off'), or with the first
+    # name or the last name cut to initials. No pool setting: every TV starts off.
+    "short_names": ("off", "first", "last"),
 }
 # A TV's canvas: the rectangle of its screen the board draws in, for an LED wall
 # whose sending card shows one part of the HDMI picture. Pixels of the TV's own
@@ -79,14 +82,16 @@ def available_views() -> list[str]:
 
 def _pool_default(key: str) -> str:
     """The pool's value for an option, from Displays → Appearance. The event name,
-    the time cell and the LED font have none there: a TV starts short, not
-    alternating, on Silkscreen."""
+    the time cell, the LED font and short names have none there: a TV starts short,
+    not alternating, on Silkscreen, with names whole."""
     if key == "event_name":
         return "short"
     if key == "alternate":
         return "off"
     if key == "pixel_font":
         return "silkscreen"
+    if key == "short_names":
+        return "off"
     source = "board_lane_direction" if key == "lane_direction" else key
     value = state.settings.get(source, OPTIONS[key][0])
     return value if value in OPTIONS[key] else OPTIONS[key][0]
@@ -383,8 +388,8 @@ async def route_display_view(body: ViewBody):
     dependencies=[Depends(require_login)],
 )
 async def route_display_option(body: OptionBody):
-    """Set a TV's lane order, results order, event name length, time cell or LED
-    font. Allowed mid-race, as the view is."""
+    """Set one of a TV's own choices (`OPTIONS`). Allowed mid-race, as the view
+    is."""
     entry = state.settings.get("displays", {}).get(body.device_id)
     if entry is None:
         return _not_found()

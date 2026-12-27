@@ -38,6 +38,9 @@ class FitLabel(QLabel):
         # Sizes only in steps of this many pixels, unsmoothed, for a pixel face —
         # see set_pixel_grid. 0 for any size, smoothed.
         self._grid = 0
+        # A shorter form of the text, drawn instead when the full one does not fit
+        # at the ceiling — see set_shorter.
+        self._short = ""
         # What the caller asked for. The vertical pair is ours to adjust — see
         # _cap_shift — so the two are kept apart rather than read back off the widget.
         self._margins = (0, 0, 0, 0)
@@ -57,6 +60,15 @@ class FitLabel(QLabel):
         step = max(0, int(step))
         if step != self._grid:
             self._grid = step
+            self._refit()
+
+    def set_shorter(self, text: str):
+        """Draw *text* in place of the full text whenever the full one would not fit
+        at the ceiling — `J. Tremblay` for `Julie Tremblay` — and shrink that
+        instead. '' for none. `text()` still returns the full text."""
+        text = text or ""
+        if text != self._short:
+            self._short = text
             self._refit()
 
     def _sizes(self) -> tuple[int, int, int]:
@@ -173,6 +185,15 @@ class FitLabel(QLabel):
             self._apply_margins()
             super().setText(text)
             return
+        if self._short:
+            # Too long at full size: the shorter form, at full size if it fits there
+            # and shrunk below if not.
+            text = self._short
+            if QFontMetrics(font).horizontalAdvance(text) <= avail:
+                super().setFont(font)
+                self._apply_margins()
+                super().setText(text)
+                return
 
         # Binary search the largest pixel size that fits. Text advance is monotonic
         # in font size, so this is exact, and ~6 iterations for any realistic range.

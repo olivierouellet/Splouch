@@ -288,6 +288,7 @@ class ScoreboardApp:
             self.window.set_canvas(old_window.canvas)
             self.window.set_alternate(old_window.alternate)
             self.window.set_pixel_face(old_window.cfg.pixel_face)
+            self.window.set_name_style(old_window.name_style)
             if self.view != "live":
                 self.window.set_view_mode(self.view)
                 if self.view == "results" and self._last_results:
@@ -497,6 +498,7 @@ class ScoreboardApp:
         self.window.set_event_name_style(str(data.get("event_name", "short")))
         self.window.set_alternate(data.get("alternate") == "on")
         self.window.set_pixel_face(str(data.get("pixel_font", "")))
+        self.window.set_name_style(str(data.get("short_names", "off")))
         sort = "place" if data.get("results_sort") == "place" else "lane"
         resort = sort != self.sort
         self.sort = sort

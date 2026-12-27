@@ -255,11 +255,16 @@ def test_a_lane_is_who_swims_it():
             _entry(6001, 6, seed=0, course=258),
         ]
     )["events"]["1001"][1]["lanes"]
+    # The first name rides along, so a board can shorten either part.
+    jane, lou = {"first": "Jane"}, {"first": "Lou"}
     assert heats == {
-        3: _swimmer("Jane Smith", seed="00:00:31.00"),
-        4: _swimmer("Lou van den Hoogenband", club="Aqua", seed="00:00:31.00"),
-        5: _swimmer("Jane Smith", club="Aqua", seed="NT", course=""),  # as MM's ENTRY
-        6: _swimmer("Jane Smith"),  # 258: SCM, with a flag the export does not show
+        3: {**_swimmer("Jane Smith", seed="00:00:31.00"), **jane},
+        4: {
+            **_swimmer("Lou van den Hoogenband", club="Aqua", seed="00:00:31.00"),
+            **lou,
+        },
+        5: {**_swimmer("Jane Smith", club="Aqua", seed="NT", course=""), **jane},
+        6: {**_swimmer("Jane Smith"), **jane},  # 258: SCM, a flag the export hides
     }
 
 

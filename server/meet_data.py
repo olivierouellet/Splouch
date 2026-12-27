@@ -245,6 +245,23 @@ def get_lane_parts(event_num, heat_num, lane):
         return "", s.strip()
 
 
+def get_lane_first(event_num, heat_num, lane):
+    """The swimmer's first name on its own, for a board that shortens names
+    (docs/api.md `lane_first<i>`): '' for a relay, and for a Hytek CSV meet, whose
+    lanes are one display string."""
+    try:
+        return state.meet.start_list[event_num][heat_num][lane].get("first", "")
+    except (KeyError, TypeError, AttributeError):
+        return ""
+
+
+def board_lane_first(event_num, heat_num, row):
+    """`get_lane_first` for a row of the live board: '' for a scratched row."""
+    if row in state._decoder.scratched_lanes():
+        return ""
+    return get_lane_first(event_num, heat_num, state.lane_of(row))
+
+
 def board_lane_parts(event_num, heat_num, row):
     """(name, club, alt) for a row of the live board.
 
@@ -349,6 +366,7 @@ def _get_next_heats(after_event=0, after_heat=0, n=3, num_lanes=8):
                 {
                     "lane": ln,
                     "name": name,
+                    "first": get_lane_first(ev, ht, ln),
                     "club": club,
                     "alt": get_lane_alt(ev, ht, ln),
                 }
@@ -400,6 +418,7 @@ def _build_results_snapshot():
                 "place_int": place_int,
                 "time": time_str,
                 "name": name,
+                "first": get_lane_first(ev, ht, lane) if ev else "",
                 "club": club,
                 "alt": alt,
                 "delta": delta,
@@ -771,6 +790,7 @@ def send_event_info():
     for i in range(1, 13):
         name, club, alt = board_lane_parts(ev, ht, i)
         u[f"lane_name{i}"] = name
+        u[f"lane_first{i}"] = board_lane_first(ev, ht, i)
         u[f"lane_club{i}"] = club
         u[f"lane_delta{i}"] = ""
         u[f"lane_delta_seconds{i}"] = None
