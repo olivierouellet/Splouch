@@ -1,4 +1,4 @@
-# Meet Manager's database server: lanes and results, live
+# Meet Manager's database server: the whole meet, live
 
 > **Built** (`server/routes/mm_database.py`), from MM 11.85476: items 1 to 4 of the
 > [Decision gate](#decision-gate-is-the-schema-readable-and-stable) pass on one real meet
@@ -12,11 +12,13 @@
 > receiver ([meet-manager-ftp.md](meet-manager-ftp.md)) is no longer needed. Not yet run
 > on a Pi.
 >
-> It reads each heat's lanes (a reseed, a scratch, a final seeded after its prelims),
-> times and statuses as well as its results. Events, rounds, names, sessions and age
-> groups still come from the meet file: reading those too is
-> [the whole schedule from the database](#next-the-whole-schedule-from-the-database),
-> not built.
+> It reads the whole meet: sessions, events, rounds, age groups and finals, each heat's
+> lanes, times and statuses, and the results, written as the Lenex MM would export
+> (`server/meet_parsers/mm_export.py`) and read by the meet file's parser
+> ([The whole schedule from the database](#the-whole-schedule-from-the-database)). The
+> meet file names the meet and stands in for the database when it cannot be read. The
+> document it writes is checked against MM's export on a made-up meet only: the check
+> against the captures is still to run.
 
 ## Context
 
@@ -284,11 +286,12 @@ As built. Where the build parted from the plan, the bullet says so.
   `pg_hba.conf` line and a Windows Firewall rule for 5432, scoped to the LAN.
 - **A read-only role, never `postgres`.** `docs/admin.md` gives the operator two short
   SQL scripts for pgAdmin: once per server, a `splouch` login; once per meet database,
-  `GRANT CONNECT` on it, `USAGE` on `public` and `SELECT` on the nine tables the reader
-  uses. The Pi then can't change or delete anything in the official results, even
+  `GRANT CONNECT` on it, `USAGE` on `public` and `SELECT` on the twelve tables the reader
+  uses (nine until the whole schedule was read: a database granted then needs
+  `swimevent`, `swimstyle` and `agegroup` too). The Pi then can't change or delete anything in the official results, even
   through a bug of ours. *Changed:* no `ALTER DEFAULT PRIVILEGES`. Default privileges are
   per database, so they would have to go into `template1`, and they would grant every
-  table MM makes, not nine; a meet database is set up by hand in pgAdmin anyway, so three
+  table MM makes, not twelve; a meet database is set up by hand in pgAdmin anyway, so three
   more lines there keep the grant to what is read. A table can't be narrowed to the rows
   and columns read: the login can read MM's settings in `bsglobal`, and the birth dates,
   licences and contact details in `athlete` and `club`, which `docs/admin.md` says.
@@ -316,46 +319,52 @@ As built. Where the build parted from the plan, the bullet says so.
 - **Same meet only.** The database's meet name and session dates go through the same
   `meet_uid` computation as the Lenex start list. A different meet is refused and logged,
   and never replaces the loaded one.
-- **What is read:** every heat (`heat`: its event, number, status and time of day), every
-  seeded swim (`swimresult` and `relay`, with `athlete`, `club` and `relayposition`):
-  who is in each lane, their club, seed time and course, a relay's team name and legs,
-  and the swim's time and status. `snapshot_from_rows` shapes it as
-  `{"events": {eventid: {heat_number: heat}}}`.
-  - Names and clubs go through the parser's own `_last_name` and `_club_short`; a relay
-    with no name is "club name + team number", as the export writes it.
-  - A lane whose status says the swimmer will not swim (`WDR`, `SICK`, `RJC`, `DNS`) is
-    left empty, as the parser leaves an ENTRY with that status. Its result is kept.
-  - A heat's time is its `daytime` to the nearest minute: MM keeps `08:47:59.999998`
-    and exports `08:48`.
-- **The meet file parsed with it.** *Changed:* rather than results laid on top of the
-  file's, the file is parsed again with the database (`load_lenex(path, database=…)`).
-  A round read from one EVENT whose `eventid` the database holds (MM's `swimeventid`,
-  which the export writes) takes its heats, their times, statuses, lanes and results
-  from there; any other heat the database holds, by `heatid`, its status and results.
-  Events, names, rounds, sessions, age groups and finals stay the file's. Which round of
-  a number is live is then decided by the parser as for a file, so a final MM seeds
-  after its prelims takes over without an export. The rule on heat status is the
-  parser's, and the EVENT status MM would export is derived: `OFFICIAL` once every heat
-  with swimmers is, else `SEEDED`. A round merged from several EVENTs (Splash's extra
-  heats) takes the heats of all of them: MM keeps them under the timed final and a
-  file lists them under the extra-heats events, and the heat numbers are the timed
-  final's either way. Where each extra heat stands in the schedule stays the file's.
-  An event MM adds after the export waits for a file.
-- **Checked against MM's own export** of each of the three captures, by
-  `load_lenex(file)` against `load_lenex(file, database=…)`: every round's results, every
-  heat time and the live rounds agree, and every one of the 438 swims in the export
-  (individual and relay) has the same swimmer or team, club, seed and number of legs in
-  its lane. Then against the schedule capture's exports, which carry their ENTRYs: the
-  start lists, heat times, results and live rounds of the championship (with both
-  1500s in extra heats, read from the database) and the festival come out the same, once the reader wrote `NT`
-  for no entry time, left out a heat at midnight and read only `entrycourse`'s low byte.
-  The short-course meet differs only where MM was used after its export (an event
-  reseeded, a final seeded), which is the point.
-- **Kept** in `~/SplouchData/mm_database/<meet_uid>.json` (`state.set_mm_db`),
-  rewritten whole only when something changed, so it survives a restart and a lost
-  connection, and applied again when a meet file is loaded or re-uploaded. Nothing is
-  written during a test session, and a test session's meet never gets it. The running
-  heat, timers and console times are untouched.
+- **What is read:** the meet's values (`bsglobal` `MEETVALUES`), every session, event
+  and its style (`swimsession`, `swimevent`, `swimstyle`), every age group and heat
+  (`agegroup`, `heat`), every seeded swim (`swimresult` and `relay`, with `athlete`,
+  `club` and `relayposition`). `read_meet` gives the rows as they are, one list per
+  table.
+  - Times of day to the nearest minute: MM keeps `08:47:59.999998` and exports `08:48`;
+    midnight is none. Dates as `YYYY-MM-DD`.
+  - A session's end and warm-up times are read when the layout has the columns, and
+    left out otherwise: the captures did not name them (`OPTIONAL`).
+- **Written as MM's export** (`meet_parsers/mm_export.py`, `document`), with the
+  mappings of [What was mapped](#what-was-mapped), then read by the meet file's own
+  parser (`lenex_parser.read_lenex`, given the root element: no XML text in between).
+  MM's quirks are kept, so that the document reads as the export does: a heat goes
+  under the event it is swum in (an extra heat's `seedeventid`), and the entries under
+  their athletes and relays with the timed final's `eventid`; the rounds no one swims
+  (10 to 16), the age group MM makes for an event that has none, and Splash's `F` for
+  an age group's only final are left out; the EVENT status is `OFFICIAL` once every
+  heat with swimmers is, `SEEDED` otherwise, and none without a heat. Names and clubs
+  come out of the parser's own `_last_name` and `_club_short`, and a relay with no
+  name is "club name + team number", as for a file.
+  - A swimmer who will not swim (`WDR`, `SICK`, `RJC`, `DNS`) has that status on the
+    ENTRY, so the parser leaves the lane empty. Every seeded swim has a RESULT, `NT`
+    when there is no time.
+  - An entry with no heat (withdrawn before seeding, a final's reserve) is in no lane
+    and is left out; a heat of no event too.
+- **The meet shown is the database's** (`state._shown`), under the loaded meet file's
+  `meet_uid`, whatever sessions MM has added (`_Meet.uid`). The file is still read: it
+  names the meet, and gives the meet's own details the database has none of (the
+  organiser, the host club and the pool's address are absent from the imports'
+  `MEETVALUES`). *Changed:* this replaces the first build, which parsed the file again
+  with the database's heats laid over it (`load_lenex(path, database=…)`): that kept the
+  file's events, names, rounds and sessions, so an event added in MM waited for a file.
+- **Checked against MM's own export:** the first build was, on each of the three
+  captures, by `load_lenex(file)` against `load_lenex(file, database=…)`: every round's
+  results, heat times and live rounds, and every one of the 438 swims, agreed; and the
+  schedule capture's start lists, heat times, results and live rounds, once the reader
+  wrote `NT` for no entry time, left out a heat at midnight and read only
+  `entrycourse`'s low byte. The document is checked so far on the made-up meet of the
+  tests only, `read_lenex(document(tables))` against `load_lenex(export)`, field by
+  field. On the captures it is still to run: see [Open points](#open-points).
+- **Kept** in `~/SplouchData/mm_database/<meet_uid>.lef` (`state.set_mm_db`): the
+  document itself, a Lenex file the Pi or anyone can open, rewritten whole only when it
+  changed, so it survives a restart and a lost connection. Nothing is written during a
+  test session, and a test session's meet never gets it. The running heat, timers and
+  console times are untouched. A `.json` from the first build is not read; the reader
+  writes the `.lef` on its first read.
 
 ### 3. Failing safely
 
@@ -366,11 +375,18 @@ As built. Where the build parted from the plan, the bullet says so.
 - **A lost connection** (PC asleep, cable out, MM's server stopped) leaves the last
   results in place, retries with a backoff, and shows "Meet Manager database unreachable
   since …" on `/mm`. Nothing on the board changes.
-- The drop box and `/mm` keep working alongside. A Lenex file that arrives is parsed with
-  the database as above. *Changed:* rather than "the newer wins", every heat the
-  database holds follows the database, and the rest follow the file. The database is
-  MM's state as of the last read, and a file can only be as new as that: a heat MM takes
-  back from official loses the results an older export gave it.
+- **Same meet, sessions added.** The database is the loaded meet when it has the file's
+  name and every one of the file's session dates (`state.database_meet_uid`): MM can add
+  a session, on a day of its own, after the export. A renamed meet or a session moved to
+  another day is another meet.
+- The drop box and `/mm` keep working alongside. *Changed:* the newer wins, and the
+  database is as new as its last read. Every poll that reaches it confirms the meet read
+  last (`state.confirm_mm_db`), so while it is read the database is the meet, and a file
+  that arrives changes nothing on the screens: a re-export is no newer than the database
+  it came from. While the database cannot be read, a file written after its last read is
+  newer, and shows until the database answers again; within `MM_DB_LIVE_SECONDS` (30 s)
+  of a read, the database stays the meet whatever the file's time. After a restart,
+  the last read is the `.lef`'s time.
 
 ### 4. Showing it
 
@@ -380,7 +396,9 @@ As built. Where the build parted from the plan, the bullet says so.
 - `docs/admin.md`, in English and French: installing PostgreSQL from Splash's installer,
   the `pg_hba.conf` line (narrowed to the venue subnet, not `0.0.0.0/0`), the firewall
   rule, the read-only role script, and the Settings card.
-- No change to `docs/api.md` or `docs/app.md`: the wire fields of `S-22` stay as they are.
+- No change to `docs/api.md` or `docs/app.md`: the wire fields of `S-22` stay as they
+  are, and the meet the apps get is the same shape whether it came from a file or the
+  database.
 
 ## Tests
 
@@ -388,35 +406,43 @@ As built. Where the build parted from the plan, the bullet says so.
 dump of the capture, which holds real swimmers and MM's settings. Most of it needs no
 database: the reader is given a stand-in for the server.
 
-- rows to the snapshot: heat statuses and times, a lane's swimmer, club, seed and
-  course, a name prefix, MM's "no entry time", a relay's team name and legs (a reserve
-  left out), a swimmer who will not swim, every `resultstatus`;
-- the meet file read with it: nothing changes while MM has what the file has; a reseed
-  moves the swimmers; a scratch empties the lane; a heat added in MM appears with its
-  time; a moved heat time follows; a final seeded in MM becomes the live round; a relay
-  shows its legs and no more;
-- results: the official heats reach the Schedule with `result_time` and `official`; an
-  unofficial heat shows none; a heat taken back from official loses the file's; an event
-  the database does not hold keeps the file's; a re-exported file keeps the database's;
-- another meet, and a test session's meet, never get it; it survives a restart; a test
-  session writes nothing; a deleted meet forgets it;
+- rows to Lenex: the made-up meet's tables and the export MM would make of them read
+  the same, field by field; a lane's swimmer, club and seed, a name prefix, MM's "no
+  entry time", a seed in another course, a relay's team name and legs (a reserve and a
+  fifth swimmer left out), a swimmer who will not swim, every `resultstatus` and
+  `racestatus`, every round code, the rounds no one swims, an event named from its
+  style or a style of its own, the age group MM makes up, finals per age group and A
+  and B finals, extra heats under their own events, the meet's and the sessions'
+  details, an event in no session, an unseeded entry;
+- the meet from the database: nothing changes while MM has what the file has; a
+  reseed, a scratch, a heat added, a heat time moved; a final seeded in MM becomes the
+  live round; an event and a swim-off added in MM, and a session on a new day, which
+  keeps the meet's `meet_uid`; the meet's details only the file has; official results,
+  an unofficial heat, a heat taken back from official;
+- the file and the database: a re-exported file while the database is read changes
+  nothing; a newer file while it is not shows until it is read again; another meet,
+  and a test session's meet, never get it; it survives a restart, as a `.lef` that
+  reads as a meet file; a test session writes nothing; a deleted meet forgets it;
 - the reader: off, a test session, no meet, another meet's database, a layout it does
-  not know, reading only when `bsmessage` moved or a minute went by, a dropped
-  connection with a growing wait;
+  not know, reading only when `bsmessage` moved or a minute went by, each poll
+  confirming the last read, a dropped connection with a growing wait, a file uploaded
+  while MM is away;
 - Settings: the password is never sent back, a blank one keeps the saved one, and
-  settings it could not use are refused.
+  settings it could not use are refused; the role script grants every table the
+  reader reads.
 
 Against a real PostgreSQL (`TEST_DATABASE_URL`, as for the cloud; skipped without one):
-the queries on the fixture, a renamed column, a read-only session that cannot write,
-and the per-meet script from `docs/admin.md`, which gives a role that can `SELECT` the
-nine tables, cannot `UPDATE`, and cannot read any other.
+the queries on the fixture, read as the export; a session end time read once the column
+is there; a renamed column; a read-only session that cannot write; and the per-meet
+script from `docs/admin.md`, which gives a role that can `SELECT` the twelve tables,
+cannot `UPDATE`, and cannot read any other.
 
-## Next: the whole schedule from the database
+## The whole schedule from the database
 
-Not built. The workflow it is for: upload the meet file the day before, connect to MM's
-database before the session, and from then on never export again. What is built covers
-the heats the file has events for; this would cover everything else MM can change
-during a meet:
+Built, as planned below. The workflow it is for: upload the meet file the day before,
+connect to MM's database before the session, and from then on never export again. The
+first build covered the heats the file had events for; this covers everything else MM
+can change during a meet:
 
 - an event or round added after the export (a swim-off, an extra heat, a final MM adds
   rather than seeds);
@@ -431,10 +457,14 @@ and give it to the existing parser.** Every rule the parser has (merged rounds, 
 round of a shared number, swim-offs, fastest heats, age-group finals, A and B finals,
 names as is, the warnings) then holds unchanged, and the check is mechanical: for a
 capture and MM's own export taken at the same moment, `load_lenex(export)` and
-`load_lenex(written from the database)` must be equal, field by field. The meet file
-from the day before stays the fallback when the database is unreachable.
+`read_lenex(document(tables))` must be equal, field by field. The meet file from the day
+before stays the fallback when the database is unreachable. *As built:* the parser is
+given the tree, not XML text (`load_lenex` opens a file and hands its root to
+`read_lenex`), and the overlay of the first build is gone. Splitting the parser into a
+reader of XML and a set of rules over a plain model would let the database skip Lenex
+altogether; it changes nothing anyone sees, and can come later.
 
-### What must be mapped first
+### What was mapped
 
 Each item: the MM table and columns, what is known, and what a capture must show.
 
@@ -497,6 +527,19 @@ reserves, A, B and C finals, a swim-off with its heat. The round codes no captur
 
 ## Open points
 
+- **The document against the captures.** For each capture, load its PostgreSQL data
+  folder, read it with `read_meet` and check `read_lenex(document(tables))` against
+  `load_lenex` of the exports taken with it, field by field: the check the first build
+  passed, for the whole meet now. Until then the document is checked on the tests'
+  made-up meet only.
+- **Column names the captures did not spell out:** the keys `swimsession.swimsessionid`,
+  `swimstyle.swimstyleid` and `agegroup.agegroupid` follow MM's naming (`swimevent`
+  names the first two, `heat.agegroupid` the third); a layout without them stops the
+  reader, naming the column. A session's `endtime`, `warmupfrom` and `warmupuntil` are
+  read only when the layout has them.
+- What the "To map" column of [What was mapped](#what-was-mapped) still lists: a style's
+  `technique`, the session courses and `TIMING` codes no capture had, `ORGANIZER` and
+  `HOSTCLUB` (the file's are used meanwhile), the order of a final's reserves.
 - The schema date of MM 11.75980, so the reader can refuse an older MM.
 - On a Pi and at a pool: the `psycopg` wheel installing, the reader against MM's server
   over the venue network, and MM's own clients not slowed by it.

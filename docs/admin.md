@@ -59,23 +59,25 @@ Append `?test` to `/live` to overlay mode buttons (Intro, Running, Results, Next
    - If the name does not resolve, use the Pi's address from **Settings → Network**:
      `\\<address>\dropbox`. Turn the share off in the same place after the meet.
 7. *Or*, with Meet Manager on a **PostgreSQL server** (*File → Open Meet from Server*),
-   let the Pi read the meet's lanes and results from its database as the desk works,
-   with no export. See
+   let the Pi read the whole meet from its database as the desk works, with no
+   export. See
    [Meet Manager's database](#meet-managers-database).
 
 ### Meet Manager's database
 
 Meet Manager can keep a meet in a PostgreSQL database instead of its `.mdb` file, one
-database per meet. The Pi then reads it as the desk works, within about five seconds,
-with no export:
+database per meet. The Pi then reads the whole meet from it as the desk works, within
+about five seconds, with no export:
 
+- the sessions, events, rounds and age groups: an event, a swim-off or a session added
+  in Meet Manager reaches every screen on its own;
 - each heat's lanes: who swims, their club and seed, a relay's swimmers. A reseed, a
-  scratch or a final seeded after its prelims reaches every screen on its own;
+  scratch or a final seeded after its prelims too;
 - each heat's time and status, and the official results.
 
-Load the meet file in **Settings → Meet Setup** first, the day before for instance: the
-events, their names and rounds, the sessions and age groups still come from it. Only an
-event added in Meet Manager after that export needs the file again.
+Load the meet file in **Settings → Meet Setup** first, the day before for instance: it
+says which meet the database must hold, and stands in for the database whenever the Pi
+cannot read it. After that, there is nothing more to export.
 
 **On the PC that runs PostgreSQL, once:**
 
@@ -93,15 +95,15 @@ event added in Meet Manager after that export needs the file again.
    ```
 
 **For each meet**, once Meet Manager has opened its database: in pgAdmin, open the Query
-Tool on the meet's database and let `splouch` read the nine tables Splouch uses, and
+Tool on the meet's database and let `splouch` read the twelve tables Splouch uses, and
 nothing else. Put the database's name in place of `<meet database>`.
 
 ```sql
 -- For each meet database, connected to it as postgres.
 GRANT CONNECT ON DATABASE <meet database> TO splouch;
 GRANT USAGE ON SCHEMA public TO splouch;
-GRANT SELECT ON bsglobal, bsmessage, swimsession, heat, swimresult, relay,
-    relayposition, athlete, club TO splouch;
+GRANT SELECT ON bsglobal, bsmessage, swimsession, swimevent, swimstyle, agegroup,
+    heat, swimresult, relay, relayposition, athlete, club TO splouch;
 ```
 
 The login can read more than the Pi takes: `bsglobal` is where Meet Manager keeps its
@@ -110,24 +112,31 @@ and the layout's version), and `athlete` and `club` hold birth dates, licence nu
 contact details (the Pi reads names and club codes). Keep its password as you would Meet
 Manager's.
 
+A meet database granted for an earlier Splouch, which read nine tables, needs the three
+more: `GRANT SELECT ON swimevent, swimstyle, agegroup TO splouch;`. Until then *Test
+connection* says the layout is not recognised, naming one of them.
+
 **On the Pi:** **Settings → Meet Setup → Meet Manager database**. Enter the PC's name or
 address, port `5432`, the meet's database, `splouch` and its password, and click **Test
 connection**: it names the meet it found and says whether it is the loaded one. Tick
-**Read official results from this database** and click **Save**. `/mm` then says how the
+**Read the meet from this database** and click **Save**. `/mm` then says how the
 reader is doing:
 
 - *connected*: each change Meet Manager makes is read within about five seconds, and
-  `/mm` lists what it changed as it does for an upload.
-- *unreachable*: the PC is asleep, the cable out or PostgreSQL stopped. The last results
-  stay on every screen, and the Pi keeps trying, less often each time.
+  `/mm` lists what it changed as it does for an upload. The meet on every screen is the
+  database's.
+- *unreachable*: the PC is asleep, the cable out or PostgreSQL stopped. What was read
+  last stays on every screen, and the Pi keeps trying, less often each time.
 - *holds another meet*: the database is not the loaded meet's (another name or other
   session dates). Nothing of it is used.
 - *layout not recognised*: a Meet Manager version that keeps its tables another way. The
   Pi stops reading it; upload the file on `/mm` or use the drop box instead.
 
-Uploads on `/mm` and the drop box keep working alongside. The results read last are kept
-in `~/SplouchData/mm_database/`, so a restart does not lose them. Untick the box after
-the meet.
+Uploads on `/mm` and the drop box keep working alongside. While the database is read, it
+is the meet, and a file that arrives changes nothing on the screens; while it cannot be
+read, a file exported since is newer and shows, until the database answers again. The
+meet read last is kept in `~/SplouchData/mm_database/`, as a Lenex file, so a restart
+does not lose it. Untick the box after the meet.
 
 > Prefer the command line? See [Manual and CLI reference](#manual-and-cli-reference) for
 > placing meet files directly in `~/SplouchData/meet/`.
@@ -183,7 +192,7 @@ stays open on the LAN, as the displays need it.
 | `~/SplouchData/icons/` | Home-screen icon for the phone pages (Cloud tab) |
 | `~/SplouchData/picker/` | Meet image shown on the cloud's meet picker (Cloud tab) |
 | `~/SplouchData/logs/` | Logs saved from the Logs tab |
-| `~/SplouchData/mm_database/` | The official results last read from [Meet Manager's database](#meet-managers-database), one file per meet |
+| `~/SplouchData/mm_database/` | The meet last read from [Meet Manager's database](#meet-managers-database), one Lenex file (`.lef`) per meet |
 | `~/SplouchData/recorded/` | Custom recorded sessions for playback in the Test tab |
 | `~/SplouchData/test_meet/` | Start lists for a running test session — cleared when it ends, never mixed with `meet/` |
 | `~/SplouchData/themes/` | Custom theme `.toml` files |
@@ -528,26 +537,26 @@ navigateur connecté avec la page **Manuel**.
    - Si le nom ne répond pas, utilisez l'adresse du Pi indiquée dans **Réglages → Réseau** :
      `\\<adresse>\dropbox`. Désactivez le partage au même endroit après la compétition.
 7. *Ou*, si Meet Manager tourne sur un **serveur PostgreSQL** (*Fichier → Ouvrir une
-   compétition depuis le serveur*), laissez le Pi lire les couloirs et les résultats
-   dans la base de données de la compétition au fil du travail de la table, sans
-   exportation. Voir
+   compétition depuis le serveur*), laissez le Pi lire toute la compétition dans sa
+   base de données au fil du travail de la table, sans exportation. Voir
    [La base de données de Meet Manager](#la-base-de-données-de-meet-manager).
 
 #### La base de données de Meet Manager
 
 Meet Manager peut garder une compétition dans une base de données PostgreSQL plutôt que
-dans son fichier `.mdb`, une base par compétition. Le Pi la lit alors au fil du travail
-de la table, en cinq secondes environ, sans exportation :
+dans son fichier `.mdb`, une base par compétition. Le Pi y lit alors toute la compétition
+au fil du travail de la table, en cinq secondes environ, sans exportation :
 
+- les sessions, les épreuves, les tours et les groupes d'âge : une épreuve, une
+  nage-off ou une session ajoutée dans Meet Manager arrive seule sur tous les écrans ;
 - les couloirs de chaque série : qui nage, son club et son temps d'inscription, les
   nageurs d'un relais. Un reclassement, un forfait ou une finale classée après ses
-  préliminaires arrive seul sur tous les écrans ;
+  préliminaires aussi ;
 - l'heure et le statut de chaque série, et les résultats officiels.
 
 Chargez d'abord le fichier de compétition dans **Réglages → Compétition**, la veille par
-exemple : les épreuves, leurs noms et leurs tours, les sessions et les groupes d'âge en
-viennent toujours. Seule une épreuve ajoutée dans Meet Manager après cette exportation
-demande de nouveau le fichier.
+exemple : il dit quelle compétition la base doit contenir, et la remplace chaque fois
+que le Pi ne peut pas la lire. Ensuite, il n'y a plus rien à exporter.
 
 **Sur le PC où tourne PostgreSQL, une fois :**
 
@@ -567,7 +576,7 @@ demande de nouveau le fichier.
    ```
 
 **Pour chaque compétition**, une fois que Meet Manager a ouvert sa base : dans pgAdmin,
-ouvrez l'outil de requête sur la base de la compétition et laissez `splouch` lire les neuf
+ouvrez l'outil de requête sur la base de la compétition et laissez `splouch` lire les douze
 tables dont Splouch se sert, et rien d'autre. Mettez le nom de la base à la place de
 `<meet database>`.
 
@@ -575,8 +584,8 @@ tables dont Splouch se sert, et rien d'autre. Mettez le nom de la base à la pla
 -- Pour chaque base de compétition, connecté à celle-ci en tant que postgres.
 GRANT CONNECT ON DATABASE <meet database> TO splouch;
 GRANT USAGE ON SCHEMA public TO splouch;
-GRANT SELECT ON bsglobal, bsmessage, swimsession, heat, swimresult, relay,
-    relayposition, athlete, club TO splouch;
+GRANT SELECT ON bsglobal, bsmessage, swimsession, swimevent, swimstyle, agegroup,
+    heat, swimresult, relay, relayposition, athlete, club TO splouch;
 ```
 
 L'identifiant peut lire plus que ce que le Pi prend : `bsglobal` est l'endroit où Meet
@@ -586,25 +595,34 @@ SwimRankings (le Pi y lit le nom de la compétition et la version de la structur
 coordonnées (le Pi y lit les noms et les codes de club). Gardez son mot de passe comme
 celui de Meet Manager.
 
+Une base de compétition ouverte pour une version précédente de Splouch, qui lisait neuf
+tables, a besoin des trois autres : `GRANT SELECT ON swimevent, swimstyle, agegroup TO
+splouch;`. D'ici là, **Tester la connexion** dit que la structure n'est pas reconnue, en
+nommant l'une d'elles.
+
 **Sur le Pi :** **Réglages → Compétition → Base de données Meet Manager**. Entrez le nom
 ou l'adresse du PC, le port `5432`, la base de la compétition, `splouch` et son mot de
 passe, puis cliquez sur **Tester la connexion** : le Pi nomme la compétition trouvée et
-dit si c'est celle qui est chargée. Cochez **Lire les résultats officiels dans cette base
-de données** et cliquez sur **Enregistrer**. `/mm` dit alors où en est la lecture :
+dit si c'est celle qui est chargée. Cochez **Lire la compétition dans cette base de
+données** et cliquez sur **Enregistrer**. `/mm` dit alors où en est la lecture :
 
 - *connectée* : chaque changement fait dans Meet Manager est lu en cinq secondes environ,
-  et `/mm` liste ce qui a changé, comme pour un téléversement.
-- *injoignable* : le PC est en veille, le câble débranché ou PostgreSQL arrêté. Les
-  derniers résultats restent sur tous les écrans, et le Pi réessaie, de moins en moins
+  et `/mm` liste ce qui a changé, comme pour un téléversement. La compétition sur tous
+  les écrans est celle de la base.
+- *injoignable* : le PC est en veille, le câble débranché ou PostgreSQL arrêté. Ce qui a
+  été lu en dernier reste sur tous les écrans, et le Pi réessaie, de moins en moins
   souvent.
 - *contient une autre compétition* : la base n'est pas celle de la compétition chargée
   (autre nom ou autres dates de session). Rien n'en est utilisé.
 - *structure non reconnue* : une version de Meet Manager qui range ses tables autrement.
   Le Pi arrête de la lire ; téléversez le fichier sur `/mm` ou passez par le dépôt.
 
-Les téléversements sur `/mm` et le dépôt continuent de fonctionner à côté. Les derniers
-résultats lus sont gardés dans `~/SplouchData/mm_database/`, si bien qu'un redémarrage ne
-les perd pas. Décochez la case après la compétition.
+Les téléversements sur `/mm` et le dépôt continuent de fonctionner à côté. Tant que la
+base est lue, c'est elle la compétition, et un fichier qui arrive ne change rien sur les
+écrans ; tant qu'elle ne peut pas l'être, un fichier exporté depuis est plus récent et
+s'affiche, jusqu'à ce que la base réponde de nouveau. La compétition lue en dernier est
+gardée dans `~/SplouchData/mm_database/`, en fichier Lenex, si bien qu'un redémarrage ne
+la perd pas. Décochez la case après la compétition.
 
 > Vous préférez la ligne de commande ? Voir [Référence manuelle et CLI](#référence-manuelle-et-cli)
 > pour déposer les fichiers de compétition directement dans `~/SplouchData/meet/`.
@@ -660,7 +678,7 @@ en ont besoin.
 | `~/SplouchData/icons/` | Icône d'écran d'accueil des pages mobiles (onglet Nuage) |
 | `~/SplouchData/picker/` | Image de la compétition dans le sélecteur du cloud (onglet Nuage) |
 | `~/SplouchData/logs/` | Journaux enregistrés depuis l'onglet Journaux |
-| `~/SplouchData/mm_database/` | Les derniers résultats officiels lus dans [la base de données de Meet Manager](#la-base-de-données-de-meet-manager), un fichier par compétition |
+| `~/SplouchData/mm_database/` | La compétition lue en dernier dans [la base de données de Meet Manager](#la-base-de-données-de-meet-manager), un fichier Lenex (`.lef`) par compétition |
 | `~/SplouchData/recorded/` | Sessions enregistrées pour la lecture dans l'onglet Test |
 | `~/SplouchData/test_meet/` | Listes de départ d'une session de test en cours — vidé à la fin, jamais mêlé à `meet/` |
 | `~/SplouchData/themes/` | Thèmes personnalisés `.toml` |
