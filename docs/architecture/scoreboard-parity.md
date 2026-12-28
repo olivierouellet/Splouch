@@ -279,6 +279,8 @@ Everything is proportional on both sides; there are no absolute pixel sizes in t
 | lane order | starts at Displays → Appearance's `board_lane_direction`; `?lanes=up` / `down` in the address, else the reader's flip, kept per meet in the browser (`lanes.js`, docs/app.md `L-26`), from a button that shows only on input | its own `lane_direction`, set per TV under Displays → TVs; no control on the screen | **intentional** — a browser has a mouse to hand and no TVs entry; a TV has neither |
 | row text size | 5vh, fixed | `_FONT_MAIN` = 52% of the row height, as a **ceiling** | **intentional** — `FitLabel` shrinks from there so a long name stays complete |
 | overflow | clipped mid-glyph | shrink, then elide with `…` below 10px | **intentional** — the reason the display stopped being a web page |
+| empty lane (docs/app.md `L-25`) | `tr.still-water`: a masked SVG wave after the lane number, faded at both ends, 35% of `th_text`, drifting a wavelength every 10 s off the wall clock (`markStillWater`) | `StillWater` over the row (`scoreboard/still_water.py`), the same path, proportions, fade and drift, every row at the smallest row's scale; the same rule for which rows (`_mark_still_water`) | match |
+| empty lane on an LED wall | the same wave | drawn on whole pixels: one LED thick, no fade, `th_text` mixed 35% into the row's own background and drawn solid, a wavelength 12 times its rise, stepping a pixel at a time | **intentional** — an antialiased curve a pixel high smears across LEDs, and a sub-pixel drift shimmers on a panel |
 
 ### Relay sub-names
 

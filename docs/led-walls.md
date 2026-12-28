@@ -36,6 +36,12 @@ choices in the row help on a wall too:
   infers lengths from touchpad stops, a missed touch puts a lane at the wrong wall.
   **Console only** shows just the places the console itself sends at a wall.
 
+An empty lane is still water, as on the phones: one wave across the row after the
+lane number, drifting with every other empty lane. On a TV it is the phones' faint,
+faded wave; on a wall it is drawn on whole pixels, one LED thick, just as faint, and moves one
+pixel at a time, so it neither blurs nor shimmers. Its colour is the theme's column
+titles colour (Settings → Theme), toned down against the row.
+
 ## How tall a wall needs to be
 
 Each lane row, and the header bar, must be at least one line of the LED font at its

@@ -52,6 +52,7 @@ from .format import fmt_clock, fmt_delta, parse_clock
 from .menu import OperatorMenu
 from .schedule_view import ScheduleView
 from .splash import SplashOverlay
+from .still_water import TICK_MS as _STILL_TICK_MS, StillWater
 from .theme import DEFAULT_PIXEL_FACE, PIXEL_FACES, Config
 from .version import cached_version
 from .widgets import FitLabel, floor_px
@@ -446,6 +447,11 @@ class LaneRow(QFrame):
             label.setMinimumSize(0, 0)
         self.setMinimumSize(0, 0)
 
+        # An empty lane's wave (`L-25`), over the whole row: the board decides
+        # which rows are empty (`BoardWindow._mark_still_water`).
+        self.still_water = StillWater(self)
+        self.still = False
+
         self.apply_theme()
         self.clear()
 
@@ -672,6 +678,30 @@ class LaneRow(QFrame):
         super().resizeEvent(event)
         _pad_columns(self.width(), self.name_cell, self.club_label)
         self.set_row_height(self.height())
+        self.still_water.setGeometry(self.rect())
+
+    def is_vacant(self) -> bool:
+        """Nothing in any cell and not swimming (`L-25`): a running lane with no
+        name yet is a swimmer, and a result's `—` is a result."""
+        return not self.running and not any(
+            label.text()
+            for label in (
+                self.name_label,
+                self.alt_label,
+                self.club_label,
+                self.time_label,
+                self.delta_label,
+                self.place_label,
+            )
+        )
+
+    def set_still(self, still: bool):
+        """Show the empty lane's wave, or take it away."""
+        if still != self.still:
+            self.still = still
+            self.still_water.setVisible(still)
+            if still:
+                self.still_water.raise_()
 
     def set_row_height(self, height: int):
         """Rescale fonts to the row height.
@@ -683,6 +713,7 @@ class LaneRow(QFrame):
         """
         pixel = self.cfg.pixel
         main = self.cfg.pixel_px(height) if pixel else max(1, int(height * _FONT_MAIN))
+        self.still_water.em = main
         for label in (
             self.lane_label,
             self.club_label,
@@ -1417,6 +1448,10 @@ class BoardWindow(QWidget):
         # between its split and its lap count together.
         self.splits = False
         self._lap_turn = False
+        # One clock for every empty lane's wave, running only while there is one.
+        self._still_timer = QTimer(self)
+        self._still_timer.setInterval(_STILL_TICK_MS)
+        self._still_timer.timeout.connect(self._tick_still_water)
         self._lap_timer = QTimer(self)
         self._lap_timer.setSingleShot(True)
         self._lap_timer.timeout.connect(self._next_lap_turn)
@@ -1441,6 +1476,10 @@ class BoardWindow(QWidget):
             row = LaneRow(lane, cfg)
             self.rows.append(row)
             content.addWidget(row, 1)
+        # Every empty lane is one surface: each row's wave draws at the same scale.
+        surface = [row.still_water for row in self.rows]
+        for water in surface:
+            water.surface = surface
         # 'up' is the first lane at the top. Each TV's own, from Settings →
         # Displays → TVs — see set_lane_direction, which re-stacks the rows here.
         self.lane_direction = "up"
@@ -2673,6 +2712,26 @@ class BoardWindow(QWidget):
         if self._clock_timer.isActive():
             self._tick_clock()  # paint now rather than up to 50ms from now
         self._sync_gap_column()
+        self._mark_still_water()
+
+    def _mark_still_water(self):
+        """Which rows are still water (docs/app.md `L-25`): an empty lane, on the
+        live board or Results, and only against lanes that are not — a console
+        that sends no names leaves every lane bare, and water there would be a
+        claim the board cannot make."""
+        shown = self.view_mode in ("live", "results")
+        named = shown and any(row.name_label.text() for row in self.rows)
+        for row in self.rows:
+            row.set_still(named and row.is_vacant())
+        if any(row.still for row in self.rows):
+            if not self._still_timer.isActive():
+                self._still_timer.start()
+        else:
+            self._still_timer.stop()
+
+    def _tick_still_water(self):
+        for row in self.rows:
+            row.still_water.tick()
 
     def refresh(self):
         if self.view_mode != "live":
@@ -2680,6 +2739,7 @@ class BoardWindow(QWidget):
         for row in self.rows:
             row.update_from(self.snapshot)
         self._sync_gap_column()
+        self._mark_still_water()
 
     def _sync_gap_column(self):
         """On a wall's six columns, the diff column only once a lane has a lap or a
@@ -2789,6 +2849,7 @@ class BoardWindow(QWidget):
             row.set_lane_text(None)
         self.waiting.setText(self._waiting_text())
         self.show_waiting(self.view_mode != "live")
+        self._mark_still_water()
 
     def set_results_mode(self, on: bool):
         self.set_view_mode("results" if on else "live")
@@ -2949,6 +3010,7 @@ class BoardWindow(QWidget):
         self._sync_gap_column()
         self.show_waiting(False)
         self.highlight_podium()
+        self._mark_still_water()
 
     def reset(self):
         self.stop_clock()
@@ -2967,4 +3029,5 @@ class BoardWindow(QWidget):
         for row in self.rows:
             row.clear()
         self._sync_gap_column()
+        self._mark_still_water()
         self.schedule.set_heats([])
