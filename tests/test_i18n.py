@@ -694,6 +694,24 @@ def test_twelve_and_under_includes_twelve():
     assert state.parse_event_name("Boys 13 & Over 50 Free")["age"] == "13+"
 
 
+@pytest.mark.parametrize(
+    ("raw", "age"),
+    [
+        ("Girls 84 & Under 50 Free", ""),
+        ("Mixed 0-99 100 IM", ""),
+        ("Boys 5 & Over 50 Free", ""),
+        ("Girls 6 & Under 25 Free", "≤6"),
+        ("Women 80-84 50 Free", "80-84"),
+        ("Men 85 & Over 50 Free", "85+"),
+    ],
+)
+def test_a_band_that_leaves_nobody_out_is_dropped(raw, age):
+    """Taken out of the name, so its number is not the distance, but not written."""
+    parts = state.parse_event_name(raw)
+    assert parts["age"] == age
+    assert parts["dist"] in {"50", "100", "25"}
+
+
 # ── The short name, for the Schedule's cards (`S-01`) ─────────────────────────
 # A card repeats its heading once per heat, and the long name was cropped on a
 # phone: `4x100 m quatre nages relais  —  Mixte 13-14  —  Série la plus rapide`.

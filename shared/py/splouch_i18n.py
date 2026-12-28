@@ -308,6 +308,22 @@ def compose_event_name(parts, ev):
     return name
 
 
+# An age range that leaves no swimmer out says nothing: a meet whose youngest group
+# has no lower limit and whose oldest stops at 84 spans `84 & Under`, and that read
+# as a restriction on every event, TV and phone. Up to this upper limit with no lower
+# one (`U23`, `17 & Under`) is a real junior band; from this lower limit with no
+# upper one is everyone old enough to race. Masters bands (`80-84`, `85+`) have a
+# lower limit above it, so they always stay.
+ALL_AGES_UNDER = 25
+ALL_AGES_OVER = 6
+
+
+def excludes_nobody(lo, hi):
+    """True when ages *lo* to *hi* (None: no limit that way) leave out no swimmer a
+    meet could have, so the band is not worth writing (`ALL_AGES_UNDER`)."""
+    return (lo is None or lo <= ALL_AGES_OVER) and (hi is None or hi >= ALL_AGES_UNDER)
+
+
 # The letters a HEAT's `final` names an A, B, C or D final by (Lenex 3.0). Splash
 # also writes `F` on the one final of an age group not split into A and B: that is
 # the round's plain `final`, so it is not here.

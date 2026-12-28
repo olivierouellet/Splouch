@@ -111,8 +111,10 @@ TEST_EVENT = 0
 
 
 def heat_age_shown(audience):
-    """Does Settings put a heat's own age group in *audience*'s event name — and,
-    for phones, beside it on the Schedule (`heat_age_<audience>`)?"""
+    """Does Settings show ages to *audience* (`heat_age_<audience>`, the *Age group*
+    box): the event's in its name, a heat's own in its place, and for phones a
+    heat's beside it on the Schedule? The key kept its first name, from when the box
+    hid only a heat's own age group, so saved settings carry over."""
     return bool(state.settings.get(f"heat_age_{audience}", True))
 
 
@@ -147,12 +149,15 @@ def _heat_round(event_num, heat_num, audience):
 
 def _shown_parts(parts, audience, age=""):
     """*parts* as Settings shows them to *audience* (docs/api.md §5.1): the heat's
-    own age group *age* in place of the event's, and no gender if it is hidden
-    (`name_gender_<audience>`). Not for a name that parsed to nothing, which every
-    composer shows as `raw`, nor one shown as the file has it."""
+    own age group *age* in place of the event's, no age at all if ages are hidden
+    (`heat_age_shown`), and no gender if it is (`name_gender_<audience>`). Not for a
+    name that parsed to nothing, which every composer shows as `raw`, nor one shown
+    as the file has it."""
     if not parts or not (parts.get("dist") or parts.get("stroke")):
         return parts
-    if age and heat_age_shown(audience):
+    if not heat_age_shown(audience):
+        parts = {**parts, "age": "", "age_key": ""}
+    elif age:
         parts = {**parts, "age": age, "age_key": ""}
     if not state.settings.get(f"name_gender_{audience}", True):
         parts = {**parts, "gender": ""}

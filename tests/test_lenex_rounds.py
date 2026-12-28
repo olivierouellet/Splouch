@@ -18,9 +18,11 @@ import state
 from meet_data import (
     _build_results_snapshot,
     _get_next_heats,
+    board_name,
     build_heats,
     heat_order,
     heat_step,
+    phone_parts,
     results_summary,
     send_event_info,
 )
@@ -438,10 +440,44 @@ def test_notifications_count_heats_in_session_order(pi, monkeypatch, finals):
         ("8", "8", "8"),
         ("-1", "-1", ""),
         (None, None, ""),
+        # A band that leaves nobody out says nothing (`excludes_nobody`)…
+        ("-1", "84", ""),
+        ("0", "99", ""),
+        ("5", "-1", ""),
+        # …and a junior or a Masters one still does.
+        ("-1", "23", "≤23"),
+        ("7", "-1", "7+"),
+        ("80", "84", "80-84"),
+        ("85", "-1", "85+"),
     ],
 )
 def test_an_age_group_reads_as_a_band(agemin, agemax, band):
     assert age_band(agemin, agemax) == band
+
+
+def _timed_final_by_age(*groups):
+    """Event 1 with no name, so its name is built from its SWIMSTYLE and the span
+    of these (agemin, agemax) AGEGROUPs."""
+    ages = "".join(
+        f'<AGEGROUP agegroupid="{70 + i}" agemin="{lo}" agemax="{hi}"/>'
+        for i, (lo, hi) in enumerate(groups)
+    )
+    xml = MEET.replace(
+        '<EVENT eventid="1060" number="1" round="TIM" name="50 Free">',
+        '<EVENT eventid="1060" number="1" round="TIM">'
+        '<SWIMSTYLE distance="50" stroke="FREE"/>'
+        f"<AGEGROUPS>{ages}</AGEGROUPS>",
+    )
+    return load_lenex(_lxf(xml.replace("{final}", "")))
+
+
+def test_an_event_open_to_every_age_names_none(pi):
+    """Groups from `≤10` up to `17-84` are everyone, not `84 & Under`: the band
+    the TVs and phones showed on every event of a meet."""
+    state.set_lenex(_timed_final_by_age(("-1", "10"), ("11", "16"), ("17", "84")))
+    assert state.parse_event_name(state.meet.event_names[1], "")["age"] == ""
+    state.set_lenex(_timed_final_by_age(("-1", "10"), ("11", "12")))
+    assert state.parse_event_name(state.meet.event_names[1], "")["age"] == "≤12"
 
 
 def _finals_by_age():
@@ -1076,3 +1112,17 @@ def test_the_meet_preview_names_an_a_or_b_final(pi):
     full = page(route_full_schedule, "/full_schedule")
     assert "Final B · 13-14</div>" in full
     assert "Final · 15+</div>" in full
+
+
+@pytest.mark.parametrize("audience", ["board", "phone"])
+def test_the_age_box_hides_the_events_band_too(pi, monkeypatch, audience):
+    """Unticked, *Age group* takes the event's band out of that audience's name,
+    not only a heat's own (docs/api.md §5.1), and leaves the other's alone."""
+    state.set_lenex(_timed_final_by_age(("-1", "10"), ("11", "12")))
+    raw = state.meet.event_names[1]
+    other = "phone" if audience == "board" else "board"
+    monkeypatch.setitem(state.settings, f"heat_age_{audience}", False)
+    monkeypatch.setitem(state.settings, f"heat_age_{other}", True)
+    shown = {"board": board_name(raw, ""), "phone": phone_parts(raw, "")}
+    assert ("≤12" in str(shown[audience])) is False
+    assert "≤12" in str(shown[other])

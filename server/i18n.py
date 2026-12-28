@@ -35,6 +35,7 @@ from splouch_i18n import (
     DEFAULT_THEME_FONTS,
     STYLED_LABEL_KEYS as STYLED_LABEL_KEYS,
     compose_event_name,
+    excludes_nobody,
     heat_name_parts as heat_name_parts,
     heat_round as heat_round,
     resolve_labels,
@@ -276,6 +277,15 @@ def parse_event_name(raw, round_key="", as_is=False):
         elif re.search(r"\bsenior\b", s, re.IGNORECASE):
             age_key = "senior"
             s_rest = re.sub(r"\bsenior\b", "", s, flags=re.IGNORECASE)
+    # A band that leaves nobody out (`84 & Under`, `0-99`) is taken out of the
+    # name all the same, so its number is never read as the distance, but not
+    # written: it says nothing (`excludes_nobody`).
+    if age:
+        ages = [int(n) for n in re.findall(r"\d+", age)]
+        lo = None if age.startswith("≤") else ages[0]
+        hi = None if age.endswith("+") else ages[-1]
+        if excludes_nobody(lo, hi):
+            age = ""
 
     is_relay = bool(re.search(r"\brelay\b", s_rest, re.IGNORECASE))
 

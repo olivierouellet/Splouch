@@ -5,7 +5,7 @@ import zipfile
 from typing import NamedTuple
 from xml.parsers import expat
 
-from splouch_i18n import FINAL_LETTERS
+from splouch_i18n import FINAL_LETTERS, excludes_nobody
 from splouch_times import wire_time
 
 
@@ -96,7 +96,8 @@ MAX_XML_BYTES = 64 * 1024 * 1024
 
 def age_band(agemin, agemax):
     """An AGEGROUP's ages as `event_name_parts.age` writes a band, numbers only:
-    `"13-14"`, `"≤7"` (7 and under), `"17+"`, `"8"`; `""` for no limit either way.
+    `"13-14"`, `"≤7"` (7 and under), `"17+"`, `"8"`; `""` for no limit either way,
+    or for a range that leaves nobody out (`excludes_nobody`: `0-84` is everyone).
     Lenex writes no limit as `-1`."""
 
     def num(v):
@@ -104,6 +105,8 @@ def age_band(agemin, agemax):
         return int(v) if v.isdigit() and int(v) > 0 else None
 
     lo, hi = num(agemin), num(agemax)
+    if excludes_nobody(lo, hi):
+        return ""
     if lo and hi:
         return str(lo) if lo == hi else f"{lo}-{hi}"
     if hi:
@@ -418,8 +421,10 @@ def load_lenex(path, database=None):
         """The ages the event's AGEGROUPs span, written the way
         `parse_event_name` reads a band back: `10 & Under`, `11 & Over`,
         `11-12`, `8-8` for one age, `""` when any group is open both ways or
-        there is none. A timed final scored by age groups (`≤7`, `8`, `9`, `10`)
-        is the whole span, `≤10`. None when one of the round's *heats* has a
+        there is none, and when the span leaves nobody out (`excludes_nobody`):
+        groups from `≤10` up to `17-84` are everyone, not `84 & Under`. A timed
+        final scored by age groups (`≤7`, `8`, `9`, `10`) is the whole span,
+        `≤10`. None when one of the round's *heats* has a
         group of its own (a final seeded one heat per age group): each heat says
         which (`heat_ages`), and the span beside it would read twice,
         `11+ · 13-14`."""
@@ -440,6 +445,8 @@ def load_lenex(path, database=None):
             return ""
         lo = None if None in los else min(los)
         hi = None if None in his else max(his)
+        if excludes_nobody(lo, hi):
+            return ""
         if lo and hi:
             return f"{lo}-{hi}"
         if hi:

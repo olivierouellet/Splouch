@@ -514,11 +514,18 @@ that composes as above needs no change. The Schedule's names stay the event's, w
 
 **Age group and gender per audience.** Like the rounds, the operator chooses
 separately for boards and phones (Settings → Displays → Appearance and Settings →
-Phones → Appearance) whether a heat's own age group goes in the name, as above, and
-whether the gender does. The board choices decide `event_name`, the phone choices
-the parts — `gender` is `""` when it is hidden — wherever a name is sent, the
-Schedule's included (§5.5, §5.8). Hiding the age group from phones also sends the
-Schedule's `age` as `""`. Not for a name that parsed to nothing or is shown as is.
+Phones → Appearance) whether the age group goes in the name — the event's, or a
+heat's own as above — and whether the gender does. The board choices decide
+`event_name`, the phone choices the parts — `age`, `age_key` and `gender` are `""`
+when hidden — wherever a name is sent, the Schedule's included (§5.5, §5.8). Hiding
+the age group from phones also sends the Schedule's `age` as `""`. Not for a name
+that parsed to nothing or is shown as is.
+
+**A band that leaves nobody out is not sent.** An event whose age groups run from
+no lower limit up to 84 is everyone, not `≤84`. `age` is `""` for a band with no
+lower limit, or one of 6 or under, that reaches 25 or more, or has no upper limit:
+`≤84`, `0-99`, `5+`. A junior band (`≤23`, `17-18`) and a Masters one (`80-84`,
+`85+`) are sent as before. The same holds for a heat's own `age` (§5.8).
 
 **Event 0** is the console's test race (every Gen7 sequence has one; any CTS can be
 set to it). `current_event` is `"0"`, `current_heat` the console's, `event_name` is
@@ -1110,6 +1117,12 @@ can tell the console has stopped talking to it. Faces, both palettes: `family`
 ---
 
 ## Changelog
+
+- **Changed since v2, the version stands**: `event_name_parts.age` (§5.1) and the
+  Schedule's `age` (§5.8) are `""` for a band that leaves nobody out (`≤84`, `0-99`),
+  and the operator's age group box now hides the event's band too, not only a heat's
+  own (`age` and `age_key` both `""`). Clients render `age` verbatim and already
+  draw a name with none, so nothing to change there.
 
 - **Added since v2, additive**: `event_name_parts.round` can be `final_a` … `final_d`
   for a heat of an A, B, C or D final (§5.1, §5.8), with those words in
