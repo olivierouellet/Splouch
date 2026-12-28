@@ -2898,14 +2898,16 @@ class BoardWindow(QWidget):
                 continue
             row.set_lane_text(None if not by_place else str(r.get("channel", "")))
             # A result missing its time shows a dash; a missing place stays empty
-            # (`R-07`).
+            # (`R-07`). A swim Meet Manager has disqualified shows its status in
+            # the time's place, as Meet Manager writes it (`DSQ`), the way the
+            # phones' Schedule draws one (docs/api.md §5.2 `status`).
             row.update_from(
                 {
                     f"lane_name{i}": r.get("name", ""),
                     f"lane_first{i}": r.get("first", ""),
                     f"lane_name_alt{i}": r.get("alt", ""),
                     f"lane_club{i}": r.get("club", ""),
-                    f"lane_time{i}": r.get("time") or "—",
+                    f"lane_time{i}": r.get("status") or r.get("time") or "—",
                     f"lane_place{i}": r.get("place", ""),
                     f"lane_delta_seconds{i}": r.get("delta_seconds"),
                     f"lane_delta_better{i}": r.get("delta_better"),

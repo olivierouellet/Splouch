@@ -445,6 +445,17 @@ def test_results_by_place(board):
     assert lanes[3:] == ["", "", ""], "an unfilled rank shows no lane (`R-06`)"
 
 
+def test_a_dq_shows_its_status_for_its_time(board):
+    """Meet Manager's DQ, as `results_shown` sends it (docs/api.md §5.2): `DSQ`
+    in the time's place, with no place and no podium tint."""
+    dq = {"channel": 4, "place": "", "place_int": 99, "time": "58.10", "name": "Roy"}
+    board.set_results_mode(True)
+    board.show_results({**SNAPSHOT, "lanes": [{**dq, "status": "DSQ"}]})
+    row = next(row for row in board.rows if row.name_label.text() == "Roy")
+    assert row.time_label.text() == "DSQ"
+    assert row.place_label.text() == "" and row.podium_key() is None
+
+
 def test_an_empty_snapshot_changes_nothing(board):
     board.set_results_mode(True)
     board.show_results(SNAPSHOT)
