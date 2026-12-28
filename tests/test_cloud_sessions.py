@@ -234,7 +234,11 @@ def test_signing_in_returns_to_the_page_asked_for(cloud):
     "target, lands",
     [
         ("/admin", "/admin"),
-        ("/admin/test?x=1", "/admin/test?x=1"),
+        ("/admin/test", "/admin/test"),
+        ("/admin/backup/keys?full=1", "/admin/backup/keys"),
+        ("/admin/no-such-page", "/admin"),
+        ("/admin/diag/{job_id}", "/admin"),
+        ("/admin/update", "/admin"),  # POST only
         ("", "/admin"),
         ("/", "/admin"),
         ("https://evil.example/admin", "/admin"),

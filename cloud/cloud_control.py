@@ -1122,18 +1122,24 @@ def route_picker_config(request: Request):
 
 
 def _safe_next(target):
-    """`?next=` reduced to a page of the panel, or `/admin`.
+    """`?next=` as one of the panel's own pages, or `/admin`.
 
-    Anything else would make the sign-in form an open redirect: a link that shows
-    this server's form and lands somewhere else afterwards. Browsers read `//host`,
-    `/\\host` and a path with a tab or newline in it as another server.
+    Never the text that came in: the path of the `GET /admin…` route it names
+    exactly, so the sign-in form cannot be made an open redirect (a link that
+    shows this server's form and lands somewhere else afterwards), however a
+    browser would read `//host`, `/\\host` or a path with a tab in it. The query
+    string is dropped; those pages are opened from inside the panel, signed in.
     """
-    if (
-        target.startswith("/admin")
-        and "\\" not in target
-        and not any(ord(c) < 0x20 or ord(c) == 0x7F for c in target)
-    ):
-        return target
+    path = target.split("?", 1)[0]
+    for route in app.routes:
+        page = getattr(route, "path", "")
+        if (
+            page == path
+            and page.startswith("/admin")
+            and "{" not in page
+            and "GET" in getattr(route, "methods", ())
+        ):
+            return page
     return "/admin"
 
 
