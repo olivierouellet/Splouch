@@ -697,6 +697,7 @@ Absent for meet without timing console (`A-11`); below applies where it exists.
 | [`R-08`](#l-17) | Long names shrink, don't clip — as `L-17` | — | all | should |
 | `R-09` | Final times get "locked" styling | `r.time` non-empty | all | should |
 | `R-10` | Tab return re-joins meet, reconnecting first if needed | web: `on_tab_shown` | all | must |
+| `R-11` | A swim Meet Manager disqualified: its status as written (`DSQ`) in place of the time, with `R-09`'s locked styling; no place, no gap, no podium tint. Places and the podium are the snapshot's, already Meet Manager's order. A DQ entered after the finish arrives as a fresh snapshot of the same heat, drawn like any other. Screen reader says the status spelled out, as `S-22` | `lanes[].status` ([`api.md`](api.md) §5.2); missing → a finish; `mobile.status_dsq` | all | should |
 
 ---
 
@@ -1200,6 +1201,16 @@ paused stays paused. iOS: a `Toggle` in the sheet's first section, the bell
 ---
 
 ## Changelog
+
+- **v3, amended** (2026-12-27, no bump) — Meet Manager's DQ on Results. A lane of
+  `results_snapshot` can carry `status` `DSQ`, with no place or gap, and the Pi sends
+  the heat again when Meet Manager's results change ([`api.md`](api.md) §5.2).
+  Additive: a client without `R-11` shows the lane's console time with no place. Two
+  server changes need no client change either: a pool can withhold a DQ's times, so a
+  `DSQ` lane on the Schedule may have no `console_time` (`S-22`, `S-23` already draw
+  the status alone), and an age band that leaves nobody out (`≤84`) is sent as no age.
+
+  - **Added**: `R-11` (a disqualified swim on Results).
 
 - **v3, amended** (2026-12-21, no bump) — two more lane statuses from Splash Meet
   Manager: `result_status` can also be `OTL` (over the event's time limit) and `RJC`
