@@ -647,6 +647,7 @@ table: `labels` is the operator's pick, resolved from the same file.
   "results": { "3": { "1": { "1": { "time": "00:01:01.90", "status": "" } } } },
   "rounds": { "15": "final" }, "ages": { "15": { "2": "13-14" } },
   "sessions": { "3": [1, "Samedi am"], "15": [2, "Samedi pm"] },
+  "dq_hide_times": false,
   "order": [ [15, "prelims"], [3, ""], [15, "final"] ],
   "other_rounds": { "15/prelims": { "heats": [1,2], "name": "…", "name_parts": { … },
                                     "times": { … }, "date": "…", "session": [1, "Samedi am"],
@@ -658,6 +659,9 @@ table: `labels` is the operator's pick, resolved from the same file.
 for the cloud's heat notifications (§5.13). An event no dated session names is absent.
 `results` are Meet Manager's official results (§5.8). No console times: the cloud keeps
 its own from the `results_snapshot` frames it relays, and stores them with the meet.
+`dq_hide_times` is the Pi's Settings → Meet Setup choice to keep a disqualified
+swim's times off the Schedule (§5.8): the cloud applies it to its own. Absent from an
+older Pi: read `false`.
 `rounds` names the round an event number holds, only for a number the meet file
 gives more than one (a prelim and its final): the rest describe that round. The cloud
 keeps console times per round with it, so a final's heat 1 does not show its prelim
@@ -776,6 +780,12 @@ A lane's three times (`app.md` `S-22`), every one `HH:MM:SS.hh` or `""`:
 | `result_status` | `DSQ`, `DNS`, `DNF`, `WDR`, `SICK`, `OTL` (over the time limit), `RJC` (rejected), or `""` for a finish. Show a value you don't know as written |
 | `result_delta_seconds` | official − seed, negative = faster; `null` with no seed, no official time, a status, or a `seed_course` |
 | `result_delta_better` | `result_delta_seconds < 0`; `null` when that is |
+
+**A disqualified swim's times can be withheld.** Some federations publish no time for
+a DQ. With Settings → Meet Setup → *Hide the times of a disqualified swim*, a lane
+whose `result_status` is `DSQ` carries `console_time` and `result_time` as `""`, on
+the Pi and on the cloud alike. A client draws it as a status lane with no console time
+(`app.md` `S-22`, `S-23`): the status alone. Other statuses are sent as before.
 
 `age` is the heat's own age group when the meet file gives it one — a final seeded one
 heat per age group — as a band of numbers like `event_name_parts.age` (§5.1): `"13-14"`,
@@ -1117,6 +1127,12 @@ can tell the console has stopped talking to it. Faces, both palettes: `family`
 ---
 
 ## Changelog
+
+- **Changed since v2, the version stands**: a `DSQ` lane on the Schedule (§5.8) can
+  carry `console_time` and `result_time` as `""`, when the operator hides a
+  disqualified swim's times; `dq_hide_times` in `schedule_snapshot` (§5.5) carries the
+  choice to the cloud. A client already draws a status lane with no console time as
+  the status alone (`app.md` `S-23`), so nothing to change there.
 
 - **Changed since v2, the version stands**: `event_name_parts.age` (§5.1) and the
   Schedule's `age` (§5.8) are `""` for a band that leaves nobody out (`≤84`, `0-99`),

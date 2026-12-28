@@ -49,7 +49,12 @@ def wire_time(s):
     return f"{h // 360000:02d}:{h // 6000 % 60:02d}:{h // 100 % 60:02d}.{h % 100:02d}"
 
 
-def lane_times(seed, console, result, seed_course=""):
+# The status of a disqualified swim, as both meet file readers write it (Lenex
+# `DSQ`; Hy-Tek's `Q` and `F` are read as it).
+DISQUALIFIED = "DSQ"
+
+
+def lane_times(seed, console, result, seed_course="", hide_dq=False):
     """The fields a Schedule lane carries beside `seed_time` (docs/api.md §5.8).
 
     *result* is the official `{"time", "status"}` for the lane, or None. The delta
@@ -57,12 +62,19 @@ def lane_times(seed, console, result, seed_course=""):
     is faster. It is None when there is no seed, no official time, the result is
     not a finish, or the seed was swum in another course (*seed_course*): a long
     course seed against a short course swim is no gap at all.
+
+    With *hide_dq* (the Pi's `dq_hide_times`), a disqualified swim carries its
+    status and neither time: some federations publish no time for a DQ, and a
+    client shows a status lane with no `console_time` as the status alone (docs/
+    app.md `S-23`).
     """
     if seed_course:
         seed = ""
     result = result or {}
     r_time = result.get("time", "")
     r_status = result.get("status", "")
+    if hide_dq and r_status == DISQUALIFIED:
+        console, r_time = "", ""
     delta_seconds, delta_better = None, None
     if r_time and not r_status:
         finish, entry = hundredths(r_time), hundredths(seed)

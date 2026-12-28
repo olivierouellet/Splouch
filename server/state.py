@@ -144,6 +144,10 @@ settings: dict[str, Any] = {
     # For a pool whose only stand faces the lanes the other way round.
     "lane_direction": "up",
     "results_sort": "lane",
+    # A disqualified swim's console and official times left off every Schedule,
+    # the cloud's included, for a federation that publishes none for a DQ: the
+    # lane shows its `DSQ` alone. Off by default, as Meet Manager sends them.
+    "dq_hide_times": False,
     # Which way a new TV lists the lanes ('up' = first lane at the top). Copied into
     # the TV's own entry when it first registers, then that is the TV's to change
     # under Settings → Displays → TVs; changing this later moves no TV.

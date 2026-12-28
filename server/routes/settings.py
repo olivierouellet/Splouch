@@ -29,6 +29,7 @@ from console_decoders import (
 from meet_data import (
     announce_schedule,
     build_heats,
+    dq_times_hidden,
     meet_changed,
     meet_summary,
     meet_warning_groups,
@@ -328,6 +329,7 @@ async def route_settings(request: Request):
 # against their pair by the Display and Phones handlers, which the sweep would
 # undo by storing whatever text came in.
 _NOT_SWEPT = {
+    "dq_hide_times",
     "lap_direction",
     "lane_direction",
     "board_lane_direction",
@@ -534,6 +536,17 @@ def _save_names_as_is(form):
     return True
 
 
+def _save_dq_times(form):
+    """Store whether a disqualified swim's times stay off the Schedule; True if
+    changed. Every Schedule re-fetches, and the cloud gets it with the next."""
+    wanted = "dq_hide_times" in form
+    if wanted == dq_times_hidden():
+        return False
+    state.settings["dq_hide_times"] = wanted
+    announce_schedule()
+    return True
+
+
 def _settings_view(request, form):
     users_error = account_error = None
     if request.method == "POST":
@@ -602,6 +615,9 @@ def _settings_view(request, form):
                 send_event_info()
 
         if "names_as_is_submit" in form and _save_names_as_is(form):
+            modified = True
+
+        if "dq_times_submit" in form and _save_dq_times(form):
             modified = True
 
         if "timing_settings_submit" in form:
@@ -1114,6 +1130,7 @@ def _settings_view(request, form):
         lap_direction=state.settings.get("lap_direction", "up"),
         lane_direction=state.settings.get("lane_direction", "up"),
         names_as_is=state.event_names_as_is(),
+        dq_hide_times=dq_times_hidden(),
         round_names=ROUND_NAMES,
         round_words=state.i18n_bundle(ui_lang)["event_name"],
         round_names_board=state.settings.get("round_names_board", ROUND_NAMES),

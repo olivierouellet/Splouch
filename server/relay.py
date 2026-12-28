@@ -459,7 +459,7 @@ def send_schedule(client=None, clear=False):
     """
     if _local_only():
         return
-    from meet_data import _build_meet_data, schedule_rounds
+    from meet_data import _build_meet_data, dq_times_hidden, schedule_rounds
 
     m = state.meet
     if not (m.start_list or m.event_info.events):
@@ -487,6 +487,9 @@ def send_schedule(client=None, clear=False):
             # them (docs/app.md `N-05`). Absent for an event no session names.
             "dates": _event_dates(md.get("meet_info", {})),
             "start_list": _serialise_start_list(md["start_list"]),
+            # Whether a disqualified swim's times stay off the Schedule, as the
+            # Pi's own (Settings → Meet Setup, `meet_data.dq_times_hidden`).
+            "dq_hide_times": dq_times_hidden(),
             # The round each shared event number holds, so the cloud keeps a
             # prelim's console times apart from its final's (§5.5).
             "rounds": {str(ev): r for ev, r in m.live_rounds.items()},

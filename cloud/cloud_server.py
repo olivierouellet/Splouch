@@ -459,6 +459,9 @@ def _build_heats_json(sched, console=None, all_rounds=False):
     if not sched or not sched.get("events"):
         return []
     console = console or {}
+    # The Pi's Settings → Meet Setup: a disqualified swim's times kept off the
+    # Schedule.
+    hide_dq = bool(sched.get("dq_hide_times"))
     heats = []
     for r in _schedule_rounds(sched, all_rounds):
         ev, rnd, times, ages = r["event"], r["round"], r["times"], r["ages"]
@@ -493,6 +496,7 @@ def _build_heats_json(sched, console=None, all_rounds=False):
                             heat_console.get(lane_str),
                             heat_results.get(lane_str),
                             seed_course,
+                            hide_dq,
                         ),
                     }
                 )

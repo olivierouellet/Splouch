@@ -605,6 +605,12 @@ def schedule_rounds(all_rounds=False, everything=False):
     ]
 
 
+def dq_times_hidden():
+    """Does Settings → Meet Setup keep a disqualified swim's times off every
+    Schedule, the cloud's included (`dq_hide_times`, `splouch_times.lane_times`)?"""
+    return bool(state.settings.get("dq_hide_times", False))
+
+
 def build_heats(all_rounds=False):
     """The start list as the phone Schedule tab consumes it — every heat in running
     order, each with its lanes. One builder for the HTML page and the JSON endpoint,
@@ -618,6 +624,7 @@ def build_heats(all_rounds=False):
     wrong direction.
     """
     console = state.console_times
+    hide_dq = dq_times_hidden()
     heats_out = []
     for r in schedule_rounds(all_rounds):
         ev, rnd = r["event"], r["round"]
@@ -651,6 +658,7 @@ def build_heats(all_rounds=False):
                             heat_console.get(lane),
                             heat_results.get(lane),
                             seed_course,
+                            hide_dq,
                         ),
                     }
                 )

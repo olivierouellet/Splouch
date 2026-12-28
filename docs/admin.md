@@ -146,7 +146,7 @@ times, which need a console. Full guide: [manual.md](consoles/manual.md).
 
 | Tab | Description |
 | --- | --- |
-| **Meet Setup** | Upload Lenex `.lxf` / Hy-Tek `.hy3` or `.csv` meet files; pool length, touchpads, lane count, first lane (1, or 0 for a pool numbered from lane 0); **Show event names as in the meet file**, for the loaded meet only: names are shown as written instead of read as swimming events and translated (artistic swimming, diving), the round still added |
+| **Meet Setup** | Upload Lenex `.lxf` / Hy-Tek `.hy3` or `.csv` meet files; pool length, touchpads, lane count, first lane (1, or 0 for a pool numbered from lane 0); **Show event names as in the meet file**, for the loaded meet only: names are shown as written instead of read as swimming events and translated (artistic swimming, diving), the round still added; **Hide the times of a disqualified swim**, for a federation that publishes none: once Meet Manager marks a swim DSQ, the phones, the Schedule pages and the cloud show DSQ alone |
 | **Timing** | Console model, then which of its outputs is wired, its decoder options (shown only for that console), serial port, connection status, serial monitor (raw hex packets), finish debounce. Choosing **Manual — no timing console** drops the port, badge and monitor and links to `/manual` |
 | **Clock** | Sync with NTP; set date and time manually when offline; install/remove Adafruit PiRTC (DS3231) hardware clock |
 | **Appearance** (Displays) | Show/hide column headers and columns (Name, Club, Delta, Position); podium highlighting; the lane order and results order a new TV starts with (results order also sets this Pi's web pages); which Lenex rounds (Final, Prelims, …) follow the event name on the scoreboard |

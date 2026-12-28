@@ -368,3 +368,59 @@ def test_the_cloud_serves_what_the_pi_serves(pi_meet, monkeypatch):
     for c, p in zip(cloud, pi, strict=True):
         for cl, pl in zip(c["lanes"], p["lanes"], strict=True):
             assert {k: cl[k] for k in keys} == {k: pl[k] for k in keys}
+
+
+# ── A disqualified swim's times, hidden (Settings → Meet Setup) ──────────────
+
+
+def test_a_hidden_dq_carries_its_status_alone():
+    dsq = {"time": "00:00:30.80", "status": "DSQ"}
+    shown = lane_times("00:00:29.50", "00:00:30.81", dsq)
+    assert (shown["console_time"], shown["result_time"]) == (
+        "00:00:30.81",
+        "00:00:30.80",
+    )
+    hidden = lane_times("00:00:29.50", "00:00:30.81", dsq, hide_dq=True)
+    assert (hidden["console_time"], hidden["result_time"]) == ("", "")
+    assert hidden["result_status"] == "DSQ"
+    # Another status, or a finish, is not a DQ: nothing is hidden.
+    dnf = lane_times("", "00:00:41.00", {"time": "", "status": "DNF"}, hide_dq=True)
+    assert dnf["console_time"] == "00:00:41.00"
+    done = lane_times("", "00:00:30.15", {"time": "00:00:30.12", "status": ""}, True)
+    assert (done["console_time"], done["result_time"]) == ("00:00:30.15", "00:00:30.12")
+
+
+def test_the_pi_and_the_cloud_hide_a_dq_alike(pi_meet, monkeypatch):
+    """Lane 4 of heat 1 is a DSQ: hidden on the Pi's `/schedule.json`, and on the
+    cloud's from the `dq_hide_times` the relay sends with the schedule."""
+    import relay
+
+    monkeypatch.setitem(state.settings, "dq_hide_times", True)
+    sent = {}
+    monkeypatch.setattr(relay, "_local_only", lambda: False)
+    monkeypatch.setattr(relay, "_send_schedule_data", lambda c, d: sent.update(d))
+    relay.send_schedule()
+    state.record_console_heat(1, 1, {3: "00:00:30.15", 4: "00:00:30.81"})
+    console = cs._merge_console_times({}, _snapshot(1, 1, {3: "30.15", 4: "30.81"}))
+    sched = json.loads(json.dumps(sent))
+    assert sched["dq_hide_times"] is True
+    for heat in (build_heats()[0], cs._build_heats_json(sched, console)[0]):
+        lanes = {lane["lane"]: lane for lane in heat["lanes"]}
+        assert (lanes[4]["console_time"], lanes[4]["result_time"]) == ("", "")
+        assert lanes[4]["result_status"] == "DSQ"
+        assert lanes[3]["console_time"] == "00:00:30.15"
+        assert heat["official"] is True
+
+
+def test_the_meet_page_stores_the_dq_box(pi_meet, monkeypatch):
+    """Ticked or not, the box is stored and every Schedule told to re-fetch."""
+    import relay
+    from test_round_settings import _post
+
+    monkeypatch.setitem(state.settings, "dq_hide_times", False)
+    monkeypatch.setattr(relay, "send_schedule", lambda clear=False: None)
+    emitted = _post({"dq_times_submit": "1", "dq_hide_times": "1"}, monkeypatch)
+    assert state.settings["dq_hide_times"] is True
+    assert ("/schedule", "schedule_update") in emitted
+    _post({"dq_times_submit": "1"}, monkeypatch)
+    assert state.settings["dq_hide_times"] is False

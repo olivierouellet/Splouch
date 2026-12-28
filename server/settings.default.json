@@ -15,6 +15,7 @@
   "lap_direction": "up",
   "lane_direction": "up",
   "event_names_as_is": [],
+  "dq_hide_times": false,
   "round_names_board": [
     "timed_final",
     "fastest_heat",
