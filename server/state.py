@@ -13,6 +13,8 @@ import secrets
 import subprocess
 import sys
 import threading
+import time
+import xml.etree.ElementTree as ET
 from typing import Any, TextIO
 
 import i18n
@@ -38,6 +40,7 @@ from i18n import (
     translate_event_name as translate_event_name,
 )
 from meet_parsers.hytek_parser import HytekParser
+from meet_parsers.lenex_parser import parse_document, read_lenex
 from meet_parsers.meet_file import STRUCTURED, extension, load_structured, meet_files
 
 # Re-export only — nothing in this module reads these. The redundant `X as X` is
@@ -222,6 +225,7 @@ class _Meet:
         "live_rounds",
         "rounds",
         "warnings",
+        "uid",
     )
 
     def __init__(
@@ -237,6 +241,7 @@ class _Meet:
         live_rounds=None,
         rounds=None,
         warnings=(),
+        uid="",
     ):
         self.event_names = event_names or {}
         self.start_list = start_list or {}
@@ -254,6 +259,10 @@ class _Meet:
         self.rounds = rounds or []
         # What the parser left out, for Meet Setup (`load_lenex` `warnings`).
         self.warnings = tuple(warnings)
+        # The loaded meet file's `meet_uid` when this is Meet Manager's database
+        # (`set_mm_db`), whose sessions may be more than the file's; "" for the
+        # file itself, whose uid is its own.
+        self.uid = uid
 
 
 meet = _Meet()
@@ -264,29 +273,23 @@ def set_lenex(data, path=""):
 
     *path* is the meet's own `.lxf` when it is the loaded meet (not a test
     session's): with Meet Manager's database read for that meet (`mm_db`), the
-    file is parsed again with the database's heats, lanes and results in it.
+    database's meet is shown in its place (`_uses_database`).
     """
-    global meet, _lenex_path
+    global meet, _lenex_path, _file_data, _file_mtime
     _lenex_path = path if extension(path) == ".lxf" else ""
+    _file_data = data if _lenex_path else None
+    _file_mtime = 0.0
+    if _lenex_path:
+        with contextlib.suppress(OSError):
+            _file_mtime = os.path.getmtime(path)
     uid = uid_from_meet_info(data.meet_info)
     if uid and uid != mm_db_uid:
         _load_mm_db(uid)
-    if _lenex_path and mm_db and uid == mm_db_uid:
-        data = _with_database(_lenex_path, mm_db) or data
-    meet = _meet_from(data)
+    meet = _shown(data)
     load_console_times()
 
 
-def _with_database(path, snapshot):
-    """The meet file at *path* parsed with *snapshot*, or None if it cannot be."""
-    try:
-        return load_structured(path, database=snapshot)
-    except Exception as e:
-        print(f"[mm_database] could not apply the database: {e!r}", flush=True)
-        return None
-
-
-def _meet_from(data):
+def _meet_from(data, uid=""):
     return _Meet(
         event_names=data.event_names,
         start_list=data.start_list,
@@ -298,13 +301,14 @@ def _meet_from(data):
         live_rounds=data.live_rounds,
         rounds=data.rounds,
         warnings=data.warnings,
+        uid=uid,
     )
 
 
 def load_event_info(path):
     """Load a Hytek CSV into a fresh parser and publish it atomically."""
-    global meet, _lenex_path
-    _lenex_path = ""
+    global meet, _lenex_path, _file_data
+    _lenex_path, _file_data = "", None
     p = HytekParser()
     p.load(path)
     meet = _Meet(event_info=p)
@@ -313,9 +317,9 @@ def load_event_info(path):
 
 def clear_meet():
     """Drop the loaded meet atomically."""
-    global meet, console_times, _lenex_path
+    global meet, console_times, _lenex_path, _file_data
     meet = _Meet()
-    _lenex_path = ""
+    _lenex_path, _file_data = "", None
     console_times = {}
 
 
@@ -397,85 +401,163 @@ def discard_console_times():
     console_times = {}
 
 
-# What Splash Meet Manager's database holds for the meet `mm_db_uid`
-# (routes/mm_database.py), in the form `lenex_parser.load_lenex` takes as its
-# *database*: {"events": {eventid: {heat_number: heat}}}. Swapped whole, never
+# The meet as Splash Meet Manager's database holds it (routes/mm_database.py),
+# written as the Lenex document Meet Manager would export
+# (meet_parsers/mm_export.py), for the meet `mm_db_uid`: the loaded meet file's
+# `meet_uid`, whatever sessions Meet Manager has added since. Swapped whole, never
 # mutated in place, like `meet`, and kept on disk per meet
-# (`paths.MM_DATABASE_DIR`): rewritten whole, only when something changed.
-mm_db: dict = {}
+# (`paths.MM_DATABASE_DIR`, `<meet_uid>.lef`): rewritten whole, only when it changed.
+mm_db: bytes = b""
 mm_db_uid: str = ""
-# The loaded meet's own `.lxf`, parsed again when `mm_db` changes; "" for any
-# other meet file, a test session's meet, or no meet.
+# When Meet Manager's database last said it holds `mm_db` (wall clock): every
+# poll that reaches it, a change or not. After a restart, the `.lef`'s time.
+mm_db_read_at: float = 0.0
+# While the database was read this recently, it is the meet whatever file
+# arrives: a re-export or a drop box file landing while it is read is no newer.
+MM_DB_LIVE_SECONDS = 30
+# The loaded meet's own `.lxf`; "" for any other meet file, a test session's
+# meet, or no meet. Its own reading, and when it was written.
 _lenex_path = ""
+_file_data = None
+_file_mtime = 0.0
+# The meet's own details Meet Manager's database may not keep (the imports'
+# `MEETVALUES` hold no organiser or host club, and no pool address): the file's,
+# when the database has none.
+_FILE_DETAILS = (
+    "city",
+    "hostclub",
+    "organizer",
+    "nation",
+    "state",
+    "deadline",
+    "timing",
+    "pool",
+    "facility_address",
+    "lanes_lenex",
+)
 
 
 def _mm_db_path(uid):
-    return os.path.join(paths.MM_DATABASE_DIR, uid + ".json")
-
-
-def _mm_db_from_json(saved):
-    """A snapshot read back from disk: heat numbers and lanes are numbers again."""
-    return {
-        "events": {
-            str(eid): {
-                int(h): {
-                    **heat,
-                    "lanes": {int(k): v for k, v in heat.get("lanes", {}).items()},
-                    "results": {int(k): v for k, v in heat.get("results", {}).items()},
-                }
-                for h, heat in heats.items()
-            }
-            for eid, heats in saved["events"].items()
-        }
-    }
+    return os.path.join(paths.MM_DATABASE_DIR, uid + ".lef")
 
 
 def _load_mm_db(uid):
-    global mm_db, mm_db_uid
-    snapshot = {}
+    global mm_db, mm_db_uid, mm_db_read_at
+    document, read_at = b"", 0.0
+    path = _mm_db_path(uid)
     try:
-        with open(_mm_db_path(uid), encoding="utf-8") as f:
-            snapshot = _mm_db_from_json(json.load(f))
+        with open(path, "rb") as f:
+            document = f.read()
+        read_at = os.path.getmtime(path)
     except FileNotFoundError:
         pass
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
-        print(f"[mm_database] {_mm_db_path(uid)} unreadable: {e!r}", flush=True)
-    mm_db, mm_db_uid = snapshot, uid
+    except OSError as e:
+        print(f"[mm_database] {path} unreadable: {e!r}", flush=True)
+    mm_db, mm_db_uid, mm_db_read_at = document, uid, read_at
 
 
-def set_mm_db(uid, snapshot):
-    """What Meet Manager's database now holds for the meet *uid* (see `mm_db`).
-    Rebuilds the loaded meet when it is that meet. Returns whether anything
-    changed."""
-    global mm_db, mm_db_uid, meet
-    if uid == mm_db_uid and snapshot == mm_db:
+def database_meet_uid(meet_info):
+    """The `meet_uid` of a meet read from Meet Manager's database (its name and
+    session dates): the loaded meet file's when it is the same meet, else its
+    own. The same meet has the file's name and every one of its session dates:
+    Meet Manager can add a session, on a day of its own, after the export."""
+    if _file_data is not None:
+        own = _file_data.meet_info
+        dates = {s.get("date") for s in own.get("sessions", []) if s.get("date")}
+        found = {s.get("date") for s in meet_info.get("sessions", []) if s.get("date")}
+        if own.get("name") and own["name"] == meet_info.get("name") and dates <= found:
+            return uid_from_meet_info(own)
+    return uid_from_meet_info(meet_info)
+
+
+def _uses_database(uid):
+    """Whether the loaded meet shows Meet Manager's database rather than its
+    file: the database was read for it, and is newer than the file or is being
+    read still. A file uploaded while the database cannot be read is newer, and
+    shows until the database is read again."""
+    if _file_data is None or not mm_db or uid != mm_db_uid:
         return False
-    mm_db, mm_db_uid = snapshot, uid
+    if uid != uid_from_meet_info(_file_data.meet_info):
+        return False
+    return (
+        mm_db_read_at >= _file_mtime or time.time() - mm_db_read_at < MM_DB_LIVE_SECONDS
+    )
+
+
+def _shown(file_data, document=None):
+    """The meet to publish for the loaded meet file *file_data*: the database's
+    (*document*, else `mm_db`) when `_uses_database`, else the file's."""
+    uid = uid_from_meet_info(file_data.meet_info)
+    if _uses_database(uid):
+        data = _database_meet(document, file_data)
+        if data is not None:
+            return _meet_from(data, uid)
+    return _meet_from(file_data)
+
+
+def _database_meet(document, file_data):
+    """`mm_db` (or *document*, its root element) read as a meet, with the meet
+    details only the file has; None if it cannot be read."""
+    try:
+        data = read_lenex(document if document is not None else parse_document(mm_db))
+    except Exception as e:
+        print(f"[mm_database] could not read the database's meet: {e!r}", flush=True)
+        return None
+    info = dict(data.meet_info)
+    for key in _FILE_DETAILS:
+        if not info.get(key) and file_data.meet_info.get(key):
+            info[key] = file_data.meet_info[key]
+    return data._replace(meet_info=info)
+
+
+def set_mm_db(uid, document):
+    """What Meet Manager's database now holds for the meet *uid*: *document*, the
+    root element `mm_export.document` writes. Rebuilds the loaded meet when it is
+    that meet. Returns whether the meet shown changed."""
+    global mm_db, mm_db_uid, mm_db_read_at, meet
+    data = ET.tostring(document, encoding="utf-8", xml_declaration=True)
+    if uid == mm_db_uid and data == mm_db:
+        return confirm_mm_db(uid)
+    mm_db, mm_db_uid, mm_db_read_at = data, uid, time.time()
     if _test_session is None and not _test_meet_active:
         path = _mm_db_path(uid)
         try:
             os.makedirs(paths.MM_DATABASE_DIR, exist_ok=True)
-            with open(path + ".tmp", "w", encoding="utf-8") as f:
-                json.dump(snapshot, f)
+            with open(path + ".tmp", "wb") as f:
+                f.write(data)
             os.replace(path + ".tmp", path)
         except OSError as e:
             print(f"[mm_database] could not save: {e!r}", flush=True)
-    if _lenex_path and uid == uid_from_meet_info(meet.meet_info):
-        data = _with_database(_lenex_path, snapshot)
-        if data is not None:
-            meet = _meet_from(data)
+    if _file_data is not None and uid == uid_from_meet_info(_file_data.meet_info):
+        meet = _shown(_file_data, document)
     return True
 
 
+def confirm_mm_db(uid, publish=True):
+    """Meet Manager's database still holds `mm_db`, as of now. Returns whether
+    the meet shown changes for it: the file's was shown, being newer, and the
+    database's takes its place again. With *publish* False, whether it would."""
+    global mm_db_read_at, meet
+    if uid != mm_db_uid or not mm_db:
+        return False
+    mm_db_read_at = time.time()
+    if meet.uid or _file_data is None or not _uses_database(uid):
+        return False
+    if publish:
+        meet = _shown(_file_data)
+    return not publish or bool(meet.uid)
+
+
 def discard_mm_db():
-    """Forget the loaded meet's database snapshot, on disk too (the meet is cleared)."""
-    global mm_db, mm_db_uid
+    """Forget the loaded meet's database meet, on disk too (the meet is cleared)."""
+    global mm_db, mm_db_uid, mm_db_read_at
     uid = meet_uid()
     if uid:
-        with contextlib.suppress(OSError):
-            os.remove(_mm_db_path(uid))
+        for path in (_mm_db_path(uid), os.path.splitext(_mm_db_path(uid))[0] + ".json"):
+            with contextlib.suppress(OSError):
+                os.remove(path)
     if uid == mm_db_uid:
-        mm_db, mm_db_uid = {}, ""
+        mm_db, mm_db_uid, mm_db_read_at = b"", "", 0.0
 
 
 # Cloud-appearance overrides that travel per meet (not Pi-global). Keyed by
@@ -522,7 +604,7 @@ def meet_uid():
     Otherwise (Hytek CSV, no sessions) falls back to the loaded file name.
     Returns '' when nothing is loaded.
     """
-    return uid_from_meet_info(meet.meet_info, _active_meet_file)
+    return meet.uid or uid_from_meet_info(meet.meet_info, _active_meet_file)
 
 
 def apply_meet_profile(uid):

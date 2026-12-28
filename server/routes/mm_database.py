@@ -4,15 +4,13 @@
 A site that runs Meet Manager (MM) on PostgreSQL keeps each meet in a database of
 its own, and MM's clients see each other's changes at once. The server Pi reads
 the same database, so what the desk does in MM reaches every screen within a few
-seconds, with nobody exporting a file:
+seconds, with nobody exporting a file: the whole meet, its sessions, events,
+rounds, age groups and heats, who swims in each lane, and the official results.
 
-* each heat's lanes: who swims, their club and seed, a relay's swimmers — a
-  reseed, a scratch, a final seeded after its prelims;
-* each heat's time and status, and the official results.
-
-The rest still comes from the meet file loaded in Settings: events, their names
-and rounds, sessions, age groups and finals. A round is read from here only when
-the file has its event; an event added in MM after the export waits for a file.
+The tables are written as the Lenex document MM would export
+(`meet_parsers/mm_export.py`) and read by the meet file's own parser, so every
+rule a file follows holds for the database too. The meet file loaded in Settings
+names the meet and stands in for the database whenever it cannot be read.
 
 Read-only, and careful with MM's server:
 * MM's own tables, on a login that can only `SELECT` them (`docs/admin.md` gives the
@@ -22,13 +20,11 @@ Read-only, and careful with MM's server:
   once a minute.
 * The tables and columns it reads are checked on each connection. A layout it
   does not know stops it with a message on `/mm`: it never guesses.
-* Only the loaded meet: the database's meet name and session dates must give the
-  loaded meet file's `meet_uid`, as an upload on `/mm` must.
+* Only the loaded meet: the database's meet name and session dates must be the
+  loaded meet file's (`state.database_meet_uid`), as an upload on `/mm` must.
 
 What it read is kept by `state.set_mm_db`, on disk too, so the boards keep it
-through a restart or a lost connection. The meet file is parsed again with it
-(`lenex_parser.load_lenex`'s *database*), so which round of a number is live is
-decided as for a file.
+through a restart or a lost connection.
 """
 
 import contextlib
@@ -42,13 +38,10 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
+import relay
 import state
 from meet_data import announce_schedule, build_heats, results_summary, send_event_info
-from meet_parsers.lenex_parser import (
-    NOT_SWIMMING_ENTRY_STATUSES,
-    _club_short,
-    _last_name,
-)
+from meet_parsers import mm_export
 from routes.settings import _update_lock
 from web import require_login
 
@@ -69,8 +62,46 @@ RETRY_SECONDS = (5, 10, 20, 40, 60)
 SCHEMA = {
     "bsglobal": {"name", "data"},
     "bsmessage": {"bsmessageid"},
-    "swimsession": {"startdate"},
-    "heat": {"heatid", "swimeventid", "heatnumber", "racestatus", "daytime"},
+    "swimsession": {
+        "swimsessionid",
+        "sessionnumber",
+        "name",
+        "startdate",
+        "daytime",
+        "course",
+        "lanemin",
+        "lanemax",
+    },
+    "swimevent": {
+        "swimeventid",
+        "eventnumber",
+        "round",
+        "gender",
+        "sortcode",
+        "preveventid",
+        "swimsessionid",
+        "swimstyleid",
+    },
+    "swimstyle": {
+        "swimstyleid",
+        "distance",
+        "relaycount",
+        "stroke",
+        "name",
+        "code",
+        "uniqueid",
+    },
+    "agegroup": {"agegroupid", "swimeventid", "agemin", "agemax", "name"},
+    "heat": {
+        "heatid",
+        "swimeventid",
+        "seedeventid",
+        "heatnumber",
+        "racestatus",
+        "daytime",
+        "agegroupid",
+        "finalcode",
+    },
     "swimresult": {
         "heatid",
         "lane",
@@ -96,40 +127,9 @@ SCHEMA = {
     "athlete": {"athleteid", "clubid", "firstname", "lastname", "nameprefix"},
     "club": {"clubid", "code", "shortname", "name"},
 }
-# `heat.racestatus` → the Lenex HEAT status MM exports. NULL is a heat with no
-# status (or "created", which MM does not keep), exported without one; 0 to 2
-# never occurred and are read the same way.
-HEAT_STATUSES = {3: "RUNNING", 4: "UNOFFICIAL", 5: "OFFICIAL"}
-# `resultstatus` → the Lenex status the meet file would carry, "" for a finish
-# (see `lenex_parser.NON_FINISH_STATUSES`). 1 (`EXH`) and 14 (`ADV`, a caution)
-# are finishes; 5 is a disqualification for unsportsmanlike conduct, written
-# `DSQ` in Lenex too. 7 to 11 are Swiss disqualifications and reductions, known
-# only from MM's list of status names and read as `DSQ` so that none counts as a
-# finish. A code not listed reads as a finish, as the parser reads a status it
-# does not know.
-STATUSES = {
-    2: "DSQ",
-    3: "DNS",
-    4: "DNF",
-    5: "DSQ",
-    6: "WDR",
-    7: "DSQ",
-    8: "DSQ",
-    9: "DSQ",
-    10: "DSQ",
-    11: "DSQ",
-    12: "SICK",
-    13: "OTL",
-    99: "RJC",
-}
-# `entrycourse` → Lenex course, from its low byte: MM sets 256 on some entries
-# (257, 258) for a reason the export does not show. 1 and 2 are the captures'; 3
-# follows MM's list of course names, which goes on to 4 `SCM33`, 5 `SCM16`, 6
-# `SCM20`, 7 `OPEN` and 8 `SCM12`, none of them in a pool this reads.
-COURSES = {1: "LCM", 2: "SCM", 3: "SCY"}
-COURSE_MASK = 0xFF
-# MM's "no entry time", which an ENTRY writes as `entrytime="NT"`.
-NO_TIME = 2147483647
+# Read when the layout has them, and none otherwise: a session's end and warm-up
+# times, which the captures did not name as columns.
+OPTIONAL = {"swimsession": {"endtime", "warmupfrom", "warmupuntil"}}
 
 # MM's database names (its *Open Meet from Server* rule), a host name or address,
 # and a PostgreSQL login name.
@@ -141,130 +141,6 @@ MAX_PASSWORD = 128
 
 class NotRecognised(Exception):
     """The database is not a Meet Manager meet in a layout this reader knows."""
-
-
-def wire_time(ms):
-    """MM's milliseconds as `HH:MM:SS.hh`; "" for none (0, NULL or `NO_TIME`)."""
-    if not ms or ms <= 0 or ms >= NO_TIME:
-        return ""
-    hundredths = ms // 10
-    h, rest = divmod(hundredths, 360000)
-    m, rest = divmod(rest, 6000)
-    s, hh = divmod(rest, 100)
-    return f"{h:02d}:{m:02d}:{s:02d}.{hh:02d}"
-
-
-def meet_name(meetvalues):
-    """The meet's name from `bsglobal`'s `MEETVALUES`: one `KEY=TYPE;value` a line,
-    the name as `NAME=S;…`."""
-    for line in (meetvalues or "").splitlines():
-        key, _, rest = line.partition("=")
-        if key.strip() == "NAME":
-            return rest.partition(";")[2].strip()
-    return ""
-
-
-def _person(first, last, prefix):
-    """(full name, first name) as the parser writes them for an ATHLETE."""
-    first = (first or "").strip()
-    last = _last_name({"lastname": last or "", "nameprefix": prefix or ""})
-    return f"{first} {last}".strip(), first
-
-
-def _club(code, short, name):
-    return _club_short(
-        {"code": code or "", "shortname": short or "", "name": name or ""}
-    )
-
-
-def snapshot_from_rows(heat_rows, entry_rows, relay_rows, leg_rows):
-    """`state.mm_db` from the query rows of `read_meet`:
-
-    * *heat_rows* `(heatid, swimeventid, heatnumber, racestatus, "HH:MM")`;
-    * *entry_rows* `(heatid, lane, entrytime, entrycourse, swimtime, resultstatus,
-      firstname, lastname, nameprefix, club code, shortname, name)`;
-    * *relay_rows* `(relayid, heatid, lane, entrytime, entrycourse, swimtime,
-      resultstatus, name, teamnumber, club code, shortname, name)`;
-    * *leg_rows* `(relayid, relaynumber, firstname, lastname, nameprefix)`.
-
-    A lane whose status says the swimmer will not swim (`WDR`, `SICK`, `RJC`,
-    `DNS`) is left empty, as the parser leaves an ENTRY with that status.
-    """
-    events, by_id = {}, {}
-    for hid, eid, number, status, daytime in heat_rows:
-        if eid is None or number is None:
-            continue
-        heat = {
-            "heatid": str(hid),
-            "status": HEAT_STATUSES.get(status, ""),
-            "daytime": daytime or "",
-            "lanes": {},
-            "results": {},
-        }
-        events.setdefault(str(eid), {})[int(number)] = heat
-        by_id[hid] = heat
-    legs = {}
-    for rid, pos, first, last, prefix in sorted(
-        leg_rows, key=lambda r: (r[0], r[1] or 0)
-    ):
-        if pos is None or pos < 1:
-            continue
-        name, first = _person(first, last, prefix)
-        if name:
-            legs.setdefault(rid, []).append(
-                {"pos": int(pos), "name": name, "first": first}
-            )
-
-    def seat(hid, lane, entrytime, course, swimtime, status, entry):
-        heat = by_id.get(hid)
-        if heat is None or lane is None:
-            return
-        result = STATUSES.get(status or 0, "")
-        heat["results"][int(lane)] = {"time": wire_time(swimtime), "status": result}
-        if result not in NOT_SWIMMING_ENTRY_STATUSES:
-            heat["lanes"][int(lane)] = {
-                **entry,
-                "seed_time": "NT" if entrytime == NO_TIME else wire_time(entrytime),
-                "entrycourse": COURSES.get((course or 0) & COURSE_MASK, ""),
-            }
-
-    for hid, lane, entrytime, course, swimtime, status, *person in entry_rows:
-        first, last, prefix, code, short, club_name = person
-        name, first = _person(first, last, prefix)
-        seat(
-            hid,
-            lane,
-            entrytime,
-            course,
-            swimtime,
-            status,
-            {
-                "name": name,
-                "first": first,
-                "club": _club(code, short, club_name),
-                "swimmers": [],
-            },
-        )
-    for rid, hid, lane, entrytime, course, swimtime, status, *team in relay_rows:
-        team_name, number, code, short, club_name = team
-        club_full = (club_name or "").strip() or _club(code, short, "")
-        name = (team_name or "").strip() or (
-            f"{club_full} {number}".strip() if number else club_full
-        )
-        seat(
-            hid,
-            lane,
-            entrytime,
-            course,
-            swimtime,
-            status,
-            {
-                "name": name,
-                "club": _club(code, short, club_name),
-                "swimmers": legs.get(rid, []),
-            },
-        )
-    return {"events": events}
 
 
 # ── The database ──────────────────────────────────────────────────────────────
@@ -291,8 +167,9 @@ def connect(cfg):
 
 
 def check_schema(conn):
-    """The layout version, once the tables and columns the reader needs are all
-    there; `NotRecognised` naming the first one missing otherwise."""
+    """`(version, optional)`: the layout version, once the tables and columns the
+    reader needs are all there, and which of `OPTIONAL` it has, as
+    `{"table.column"}`. `NotRecognised` naming the first one missing otherwise."""
     with conn.transaction(), conn.cursor() as cur:
         cur.execute(
             "SELECT table_name, column_name FROM information_schema.columns"
@@ -311,7 +188,13 @@ def check_schema(conn):
             ("BSDB_DDL_VERSION_APPLICATION",),
         )
         row = cur.fetchone()
-    return (row[0] or "").strip() if row else ""
+    optional = {
+        f"{table}.{column}"
+        for table, columns in OPTIONAL.items()
+        for column in columns
+        if column in found.get(table, set())
+    }
+    return ((row[0] or "").strip() if row else ""), frozenset(optional)
 
 
 def read_marker(conn):
@@ -321,52 +204,81 @@ def read_marker(conn):
         return cur.fetchone()[0]
 
 
-def read_meet(conn):
-    """The meet's `meet_info` (its name and session dates, all `uid_from_meet_info`
-    needs) and its heats (`snapshot_from_rows`), from one snapshot."""
-    with conn.transaction(), conn.cursor() as cur:
+def _clock(column):
+    """A time of day as `HH:MM`, NULL for none. MM keeps one like
+    08:47:59.999998 on a dummy date and exports it to the nearest minute;
+    midnight is no time, which it leaves out."""
+    return (
+        f"CASE WHEN {column}::time <> time '00:00' THEN"
+        f" to_char({column} + interval '30 seconds', 'HH24:MI') END"
+    )
+
+
+def _session_clock(column, optional):
+    if f"swimsession.{column}" in optional:
+        return f"{_clock(column)} AS {column}"
+    return f"NULL AS {column}"
+
+
+def read_meet(conn, optional=frozenset()):
+    """The meet's tables, as `mm_export.document` takes them, from one snapshot.
+    *optional* is `check_schema`'s."""
+    from psycopg.rows import dict_row
+
+    def rows(cur, query, *args):
+        cur.execute(query, args or None)
+        return cur.fetchall()
+
+    with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
         cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        cur.execute("SELECT data FROM bsglobal WHERE name = %s", ("MEETVALUES",))
-        row = cur.fetchone()
-        name = meet_name(row[0] if row else "")
-        cur.execute(
-            "SELECT DISTINCT to_char(startdate, 'YYYY-MM-DD') FROM swimsession"
-            " WHERE startdate IS NOT NULL"
+        found = rows(cur, "SELECT data FROM bsglobal WHERE name = %s", "MEETVALUES")
+        tables = {"meetvalues": found[0]["data"] if found else ""}
+        tables["sessions"] = rows(
+            cur,
+            "SELECT swimsessionid, sessionnumber, name,"
+            " to_char(startdate, 'YYYY-MM-DD') AS date,"
+            f" {_clock('daytime')} AS daytime,"
+            f" {_session_clock('endtime', optional)},"
+            f" {_session_clock('warmupfrom', optional)},"
+            f" {_session_clock('warmupuntil', optional)},"
+            " course, lanemin, lanemax FROM swimsession",
         )
-        dates = sorted(d for (d,) in cur.fetchall() if d)
-        cur.execute(
-            # MM keeps a time of day like 08:47:59.999998 and exports it to the
-            # nearest minute; midnight is a heat with no time, which it leaves out.
-            "SELECT heatid, swimeventid, heatnumber, racestatus,"
-            " CASE WHEN daytime::time <> time '00:00' THEN"
-            " to_char(daytime + interval '30 seconds', 'HH24:MI') END FROM heat"
+        tables["events"] = rows(
+            cur,
+            "SELECT e.swimeventid, e.eventnumber, e.round, e.gender, e.sortcode,"
+            " e.preveventid, e.swimsessionid, s.distance, s.relaycount, s.stroke,"
+            " s.name AS stylename, s.code AS stylecode, s.uniqueid AS styleuid"
+            " FROM swimevent e LEFT JOIN swimstyle s ON s.swimstyleid = e.swimstyleid",
         )
-        heat_rows = cur.fetchall()
-        cur.execute(
-            "SELECT r.heatid, r.lane, r.entrytime, r.entrycourse, r.swimtime,"
-            " r.resultstatus, a.firstname, a.lastname, a.nameprefix,"
-            " c.code, c.shortname, c.name"
-            " FROM swimresult r"
-            " LEFT JOIN athlete a ON a.athleteid = r.athleteid"
-            " LEFT JOIN club c ON c.clubid = a.clubid"
-            " WHERE r.heatid IS NOT NULL"
+        tables["agegroups"] = rows(
+            cur, "SELECT agegroupid, swimeventid, agemin, agemax, name FROM agegroup"
         )
-        entry_rows = cur.fetchall()
-        cur.execute(
-            "SELECT r.relayid, r.heatid, r.lane, r.entrytime, r.entrycourse,"
-            " r.swimtime, r.resultstatus, r.name, r.teamnumber,"
-            " c.code, c.shortname, c.name"
-            " FROM relay r LEFT JOIN club c ON c.clubid = r.clubid"
-            " WHERE r.heatid IS NOT NULL"
+        tables["heats"] = rows(
+            cur,
+            "SELECT heatid, swimeventid, seedeventid, heatnumber, racestatus,"
+            f" {_clock('daytime')} AS daytime, agegroupid, finalcode FROM heat",
         )
-        relay_rows = cur.fetchall()
-        cur.execute(
-            "SELECT p.relayid, p.relaynumber, a.firstname, a.lastname, a.nameprefix"
-            " FROM relayposition p JOIN athlete a ON a.athleteid = p.athleteid"
+        # Seeded swims only: an entry with no heat (one withdrawn before seeding,
+        # a reserve for a final) is in no lane.
+        tables["entries"] = rows(
+            cur,
+            "SELECT heatid, lane, athleteid, entrytime, entrycourse, swimtime,"
+            " resultstatus FROM swimresult WHERE heatid > 0",
         )
-        leg_rows = cur.fetchall()
-    meet_info = {"name": name, "sessions": [{"date": d} for d in dates]}
-    return meet_info, snapshot_from_rows(heat_rows, entry_rows, relay_rows, leg_rows)
+        tables["relays"] = rows(
+            cur,
+            "SELECT relayid, clubid, name, teamnumber, heatid, lane, entrytime,"
+            " entrycourse, swimtime, resultstatus FROM relay",
+        )
+        tables["legs"] = rows(
+            cur, "SELECT relayid, relaynumber, athleteid FROM relayposition"
+        )
+        tables["athletes"] = rows(
+            cur,
+            "SELECT athleteid, clubid, firstname, lastname, nameprefix FROM athlete",
+        )
+        tables["clubs"] = rows(cur, "SELECT clubid, code, shortname, name FROM club")
+    return tables
 
 
 # ── The reader ────────────────────────────────────────────────────────────────
@@ -397,6 +309,8 @@ class Reader:
         self.marker = None
         self.read_at = None  # `clock` time of the last full read
         self.read_for = ""  # the loaded meet's `meet_uid` at that read
+        self.matched = ""  # that meet's uid, when the database held it
+        self.optional = frozenset()  # `check_schema`'s optional columns
         self.failures = 0
         self.retry_at = 0.0
         # What `/mm` and Settings show: `state` is off, no_meet, test, connected,
@@ -410,6 +324,7 @@ class Reader:
             self._close()
             self.failures, self.retry_at, self.marker, self.read_at = 0, 0.0, None, None
             self.status = {"state": "off"}
+            self.matched, self.optional = "", frozenset()
 
     def _close(self):
         if self.conn is not None:
@@ -446,7 +361,7 @@ class Reader:
                 return None
             try:
                 self.conn = self._connect(cfg)
-                version = check_schema(self.conn)
+                version, self.optional = check_schema(self.conn)
             except NotRecognised as e:
                 self._close()
                 self._fail("unrecognised", str(e))
@@ -489,36 +404,61 @@ class Reader:
             and self.read_for == state._active_meet_uid
         )
         if fresh and marker == self.marker:
+            # Nothing changed: what was read last is still MM's, as of now.
+            if self.matched and self.matched == state._active_meet_uid:
+                return apply(self.matched, None, self)
             return None
-        meet_info, heats = read_meet(self.conn)
+        tables = read_meet(self.conn, self.optional)
         self.marker, self.read_at = marker, self._clock()
         self.read_for = state._active_meet_uid
-        uid = state.uid_from_meet_info(meet_info)
+        meet_info = mm_export.meet_info(tables)
+        uid = state.database_meet_uid(meet_info)
         if uid != state._active_meet_uid:
+            self.matched = ""
             self._say("other_meet", meet=meet_info["name"])
             return None
+        self.matched = uid
         if self.status.get("state") != "connected":
             self._say("connected", database=config()["database"])
-        return apply(uid, heats, self)
+        return apply(uid, mm_export.document(tables), self)
 
 
-def apply(uid, heats, reader=None):
-    """Give the loaded meet *heats*, and tell every screen if a result changed.
-    Under the meet file's lock: an upload or a drop box file may land meanwhile."""
+def apply(uid, document, reader=None):
+    """Give the loaded meet the Lenex *document* written from MM's database, or,
+    for None, say that what was read last still holds; then tell every screen if
+    the meet changed. Under the meet file's lock: an upload or a drop box file
+    may land meanwhile."""
     with _update_lock:
         if uid != state._active_meet_uid or state._test_session is not None:
             return None
-        before = build_heats()
-        if not state.set_mm_db(uid, heats):
+        # Most polls only confirm: nothing to rebuild unless the meet shown is
+        # the file's and the database's would now take its place.
+        if document is None and not state.confirm_mm_db(uid, publish=False):
+            return None
+        before, days = build_heats(), _session_days()
+        changed = (
+            state.confirm_mm_db(uid)
+            if document is None
+            else state.set_mm_db(uid, document)
+        )
+        if not changed:
             return None
         summary = results_summary(before, build_heats())
+        moved = _session_days() != days
     send_event_info()
     announce_schedule()
+    # The cloud's picker holds the meet's days: a session MM added is one more.
+    if moved:
+        relay.update_metadata()
     if reader is not None:
         reader.status = {**reader.status, "changed": time.time(), "summary": summary}
     official = len(summary["official_heats"])
     print(f"[mm_database] results changed: {official} heat(s) now official", flush=True)
     return summary
+
+
+def _session_days():
+    return [s.get("date", "") for s in state.meet.meet_info.get("sessions", [])]
 
 
 def _first_line(e):
@@ -613,8 +553,8 @@ def test_connection(cfg, connect=connect):
     except Exception as e:
         return {"ok": False, "error": "unreachable", "detail": _first_line(e)}
     try:
-        version = check_schema(conn)
-        meet_info, _heats = read_meet(conn)
+        version, optional = check_schema(conn)
+        meet_info = mm_export.meet_info(read_meet(conn, optional))
     except NotRecognised as e:
         return {"ok": False, "error": "unrecognised", "detail": str(e)}
     except Exception as e:
@@ -622,7 +562,7 @@ def test_connection(cfg, connect=connect):
     finally:
         with contextlib.suppress(Exception):
             conn.close()
-    uid = state.uid_from_meet_info(meet_info)
+    uid = state.database_meet_uid(meet_info)
     return {
         "ok": True,
         "version": version,

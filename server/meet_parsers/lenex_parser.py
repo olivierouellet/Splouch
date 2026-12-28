@@ -284,22 +284,22 @@ def _open_lenex_xml(path):
     return _parse_xml(data)
 
 
-def load_lenex(path, database=None):
-    """
-    Parse a Lenex .lxf file (zip containing a .lef XML).
+def load_lenex(path):
+    """A Lenex .lxf file (a zip holding a .lef XML), or a plain .lef, as a
+    LenexData; see `read_lenex`."""
+    return read_lenex(_open_lenex_xml(path).getroot())
 
-    *database* is what Splash Meet Manager's database server holds for the same
-    meet (routes/mm_database.py), newer than the file: `{"events": {eventid:
-    {heat_number: heat}}}`, each heat `{"heatid", "status", "daytime", "lanes",
-    "results"}` — `status` a Lenex HEAT status or "", `lanes` {lane: {"name",
-    "club", "seed_time", "entrycourse", "swimmers"}} of those who swim, `results`
-    as below. A round whose EVENT (or, for Splash's extra heats, any of its
-    EVENTs) has an `eventid` it holds takes its heats, their times, lanes,
-    statuses and results from there; any other heat it holds, by `heatid`, its
-    status and results. The rest is the file's: event
-    names, rounds, sessions, age groups and finals. Which round of a number is
-    live is then decided as for a file, so a final Meet Manager seeds takes over
-    from its prelims without an export.
+
+def parse_document(data):
+    """A Lenex document's bytes as its root element, checked as a file's are."""
+    return _parse_xml(data).getroot()
+
+
+def read_lenex(root):
+    """
+    A Lenex document, given as its root element: what a meet file holds, or
+    what Splash Meet Manager's database holds, written as the Lenex it would
+    export (meet_parsers/mm_export.py).
 
     Returns a LenexData:
         event_names  — {event_number: str}
@@ -347,10 +347,6 @@ def load_lenex(path, database=None):
     from the file alone — not from a clock, which a Pi with no network may not
     have right. A session lists only the numbers whose live round it holds.
     """
-    tree = _open_lenex_xml(path)
-
-    root = tree.getroot()
-
     # Detect namespace (Lenex 3.0 uses one, 2.0 does not)
     ns_raw = root.tag.split("}")[0].lstrip("{") if "}" in root.tag else ""
     ns = {"l": ns_raw} if ns_raw else {}
@@ -599,38 +595,6 @@ def load_lenex(path, database=None):
     round_status = {}  # round → its EVENT's `status`
     heat_status = {}  # (round, heat_number) → its HEAT's `status`
 
-    # Meet Manager's database, when it is read (see *database* above).
-    db_events = (database or {}).get("events", {})
-    db_heats = {
-        heat["heatid"]: heat for heats in db_events.values() for heat in heats.values()
-    }
-    db_rounds = set()  # rounds whose heats come from the database
-
-    def _from_database(rnd, heats):
-        """Round *rnd*'s heats as the database has them, in place of the file's.
-        A heat number the file also has keeps its age group and final letter."""
-        db_rounds.add(rnd)
-        for hid in [hid for hid, (r, _h) in heatid_map.items() if r == rnd]:
-            del heatid_map[hid]
-        for key in [key for key in heat_status if key[0] == rnd]:
-            del heat_status[key]
-        starts[rnd], times[rnd] = {}, {}
-        ages[rnd] = {h: a for h, a in ages[rnd].items() if h in heats}
-        finals[rnd] = {h: f for h, f in finals[rnd].items() if h in heats}
-        for h_num, heat in sorted(heats.items()):
-            starts[rnd][h_num] = {}
-            if heat.get("daytime"):
-                times[rnd][h_num] = heat["daytime"]
-            heatid_map[heat["heatid"]] = (rnd, h_num)
-            heat_status[(rnd, h_num)] = heat.get("status", "")
-        # The EVENT status Meet Manager would export: `OFFICIAL` once every heat
-        # with swimmers is, else `SEEDED`.
-        swum = [h for h in heats.values() if h.get("lanes")]
-        if swum and all(h.get("status") == "OFFICIAL" for h in swum):
-            round_status[rnd] = "OFFICIAL"
-        else:
-            round_status[rnd] = "SEEDED" if heats else ""
-
     for rnd, event in enumerate(primaries):
         round_number.append(_whole(event.get("number")))
         round_key.append(ROUND_KEYS.get(event.get("round", "").upper(), ""))
@@ -692,21 +656,7 @@ def load_lenex(path, database=None):
             hid = heat.get("heatid", "")
             if hid:
                 heatid_map[hid] = (rnd, h_num)
-            heat_status[(rnd, h_num)] = (
-                db_heats[hid].get("status", "")
-                if hid in db_heats
-                else heat.get("status", "").strip().upper()
-            )
-        # A round merged from Splash's extra heats takes the heats of every EVENT
-        # it is read from: MM keeps them under the timed final (`swimeventid`)
-        # and swims each in its extra-heats event (`seedeventid`), and a file can
-        # list them under either. Their numbers are the timed final's, one each.
-        held = [m.get("eventid", "") for m in members[rnd]]
-        if any(eid in db_events for eid in held):
-            from_db = {}
-            for eid in held:
-                from_db.update(db_events.get(eid, {}))
-            _from_database(rnd, from_db)
+            heat_status[(rnd, h_num)] = heat.get("status", "").strip().upper()
 
     # Heats whose results are shown: see `KEPT_HEAT_STATUSES`.
     tracks_status = any(heat_status.values()) or any(round_status.values())
@@ -769,10 +719,7 @@ def load_lenex(path, database=None):
     def _place(entry, rnd, h_num, name, club, swimmers, first=""):
         """Seat an entry in its lane: nothing without one, nobody who will not
         swim. A lane two swimmers claim keeps the later, as it always has, and
-        says so; the same entry written twice (Splash does) is no error. A round
-        the database seats is left to it."""
-        if rnd in db_rounds:
-            return
+        says so; the same entry written twice (Splash does) is no error."""
         if entry.get("status", "").upper() in NOT_SWIMMING_ENTRY_STATUSES:
             return
         lane = _lane(entry)
@@ -813,10 +760,7 @@ def load_lenex(path, database=None):
 
     def _heat_missing(entry, rnd, name):
         """An entry that names a heat the round does not have: left out. One
-        that names none is entered but not seeded yet, which is no error. In a
-        round the database seats, the file's heats are older than its own."""
-        if rnd in db_rounds:
-            return
+        that names none is entered but not seeded yet, which is no error."""
         if (entry.get("heatid") or "").strip() or (entry.get("heat") or "").strip():
             warn(
                 "entry_no_heat",
@@ -950,9 +894,6 @@ def load_lenex(path, database=None):
     def _add_result(res, rnd, h_num):
         if (rnd, h_num) not in kept_heats:
             return
-        # A heat the database holds takes its results from there.
-        if rnd in db_rounds or res.get("heatid", "") in db_heats:
-            return
         lane = _lane(res)
         if lane is None:
             return
@@ -978,31 +919,6 @@ def load_lenex(path, database=None):
         ev_h = heatid_map.get(res.get("heatid", ""))
         if ev_h:
             _add_result(res, *ev_h)
-
-    # The database's lanes and results, for the heats it holds.
-    for hid, heat in db_heats.items():
-        if hid not in heatid_map:
-            continue
-        rnd, h_num = heatid_map[hid]
-        if rnd in db_rounds:
-            legs = relay_legs.get(rnd)
-            for lane, e in heat.get("lanes", {}).items():
-                starts[rnd][h_num][int(lane)] = {
-                    "name": e.get("name", ""),
-                    "first": e.get("first", ""),
-                    "club": e.get("club", ""),
-                    "seed_time": e.get("seed_time", ""),
-                    "seed_course": _seed_course(e, rnd),
-                    "swimmers": [
-                        dict(sw)
-                        for sw in e.get("swimmers", [])
-                        if not legs or sw["pos"] <= legs
-                    ],
-                }
-        if (rnd, h_num) in kept_heats and heat.get("results"):
-            round_results.setdefault(rnd, {})[h_num] = {
-                int(lane): dict(res) for lane, res in heat["results"].items()
-            }
 
     # Each number's live round: the last with a swimmer seeded, else its first.
     # Fastest heats (FHT) are the exception: they are seeded with their timed
