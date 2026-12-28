@@ -70,10 +70,12 @@ When it finishes, open `https://yourdomain/admin` and add organizers.
 > add others, each limited to some tabs: **Admin** (everything, including Nodes, Users,
 > Update & Backup and Debug), **Meets**, **Organizers**, **Appearance**. Each signs in with
 > their own name and changes their own password from the user menu. A full backup
-> (`?full=1`) carries them with their password hashes.
+> (`?full=1`) carries them with their password hashes. A sign-in lasts until 12 hours
+> unused, 7 days at most; a changed password or a deleted user signs that user out on
+> every device.
 
-The `/admin` page (HTTP basic auth — the login you chose at install; change it from the user
-menu → **Change password**) lets you, under **Organizers** and **Active Meets**:
+The `/admin` page (sign in at `/login` with the login you chose at install; change it from the
+user menu → **Change password**) lets you, under **Organizers** and **Active Meets**:
 
 - **Add an organizer** — enter an organization name, and where it is based: country, state/province, and the **region** whose servers carry its meets (suggested from the country). A cryptographically random 32-byte key is generated automatically.
 - **Edit a location** — under the organizer's name. When the organizer's Pi reports a different country or state/province, the row shows *Their Pi says: …* with **Accept**; accepting copies it, and the region stays yours to change.
@@ -633,7 +635,10 @@ Une fois terminé, ouvrez `https://votredomaine/admin` et ajoutez des organisate
 
 ### Gérer les organisateurs
 
-La page `/admin` (authentification HTTP basic — l'identifiant choisi à l'installation ; à
+Une connexion dure jusqu'à 12 heures sans activité, 7 jours au plus ; un mot de passe changé
+ou un utilisateur supprimé le déconnecte sur tous ses appareils.
+
+La page `/admin` (connexion sur `/login` avec l'identifiant choisi à l'installation ; à
 changer depuis le menu utilisateur → **Changer le mot de passe**) permet, dans
 **Organisateurs** et **Compétitions actives** :
 

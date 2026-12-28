@@ -27,6 +27,12 @@ col_organizer = "Organizer"
 col_since     = "Since"
 col_language  = "Language"
 col_console   = "Console"
+# The sign-in form at /login (cloud/templates/login.html).
+login_username = "Username"
+login_password = "Password"
+login_submit   = "Sign in"
+login_failed   = "Incorrect username or password."
+login_locked   = "Too many failed sign-ins. Try again in a few minutes."
 # The console the operator picked, straight off the relay. Shown as the key it
 # travels as (`cts_sys6`, `manual`, a plugin's own) — the human label stays on
 # the Pi, and this line answers a support question, not a spectator's.

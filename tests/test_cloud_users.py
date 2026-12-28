@@ -1,6 +1,5 @@
 """Several cloud admin users, each opening only some of the panel's tabs."""
 
-import base64
 import os
 import sys
 from types import SimpleNamespace
@@ -14,12 +13,19 @@ sys.path.insert(0, os.path.join(REPO, "cloud"))
 
 
 class _Req:
+    """A request from a browser that signed in as *user* with *pw* at /login: it
+    carries a session cookie when the password was right, and none otherwise."""
+
     def __init__(self, user, pw, method="GET"):
-        tok = base64.b64encode(f"{user}:{pw}".encode()).decode()
+        import cloud_auth
+
+        token = cloud_auth.verify_user(user, pw) and cloud_auth.start_session(user)
         self.method = method
-        self.headers = {"Authorization": "Basic " + tok}
+        self.headers = {}
+        self.cookies = {cloud_auth.SESSION_COOKIE: token} if token else {}
         self.client = SimpleNamespace(host="203.0.113.9")
         self.state = SimpleNamespace()
+        self.url = SimpleNamespace(scheme="https", path="/admin", query="")
 
 
 def _status(dep, user, pw):

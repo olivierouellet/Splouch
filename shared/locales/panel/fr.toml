@@ -33,6 +33,12 @@ badge_live      = "en direct"
 badge_retained  = "hors ligne"
 expires_label   = "jusqu'au"
 set_expiry      = "Définir"
+# The sign-in form at /login (cloud/templates/login.html).
+login_username = "Nom d’utilisateur"
+login_password = "Mot de passe"
+login_submit   = "Se connecter"
+login_failed   = "Nom d’utilisateur ou mot de passe incorrect."
+login_locked   = "Trop de tentatives de connexion échouées. Réessayez dans quelques minutes."
 # Comptage de l'assistance (statistiques optionnelles)
 analytics_title                  = "Comptage de l'assistance"
 privacy_incomplete               = "La politique de confidentialité ne nomme ni administrateur ni contact : définissez PRIVACY_OPERATOR et PRIVACY_CONTACT dans cloud/.env."

@@ -257,6 +257,25 @@ MIGRATIONS = [
             WHERE test AND country = '';
         """,
     ),
+    (
+        14,
+        """
+        -- Signed-in admin panel sessions (cloud_auth): the password is checked
+        -- once, at /login, and the browser holds a random token from then on.
+        -- Only the token's hash is kept, so a copy of this table opens nothing.
+        -- `salt` is the user's password salt when they signed in: every new
+        -- password gets a new one, so a session outlives no password change,
+        -- however it was made (the Account tab, the Users tab, a restore).
+        CREATE TABLE admin_sessions (
+            token_hash text PRIMARY KEY,
+            username   text NOT NULL,
+            salt       text NOT NULL,
+            created    timestamptz NOT NULL DEFAULT now(),
+            last_seen  timestamptz NOT NULL DEFAULT now()
+        );
+        CREATE INDEX admin_sessions_username ON admin_sessions (username);
+        """,
+    ),
 ]
 
 # Tables holding data, in an order TRUNCATE accepts. Tests empty these between
@@ -270,6 +289,7 @@ DATA_TABLES = (
     "settings",
     "admin",
     "admin_users",
+    "admin_sessions",
 )
 
 

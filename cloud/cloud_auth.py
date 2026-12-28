@@ -18,7 +18,8 @@ internal API.
   code reads the same as it did.
 
 The failed-sign-in throttle lives here too, because it is the other half of what
-makes one password on the open internet defensible.
+makes one password on the open internet defensible, and so do the sessions the
+panel runs on once a password has been checked (`start_session`).
 """
 
 import base64
@@ -29,6 +30,7 @@ import os
 import secrets
 import threading
 import time
+import urllib.parse
 
 from fastapi import HTTPException, Request
 from psycopg.types.json import Jsonb
@@ -297,7 +299,9 @@ def save_creds(creds):
 #
 # It also caps a second cost: every guess runs PBKDF2 at 100k iterations, so an
 # unauthenticated flood of them is a CPU exhaustion attack on the box serving the
-# meet. Locked-out requests are refused *before* the hash is computed.
+# meet. Locked-out requests are refused *before* the hash is computed, and each
+# attempt is counted before it too (`/login` in cloud_control): counted after, a
+# burst of parallel guesses would all pass the check before the first was counted.
 _ADMIN_FAIL_MAX = 10
 _ADMIN_FAIL_WINDOW = datetime.timedelta(minutes=15).total_seconds()
 _admin_fails = {}  # ip -> [count, first_failure_monotonic]
@@ -338,6 +342,18 @@ def _admin_note_failure(ip):
                 k for k, v in _admin_fails.items() if now - v[1] > _ADMIN_FAIL_WINDOW
             ]:
                 del _admin_fails[k]
+
+
+def _admin_forgive(ip):
+    """Take back the one attempt `_admin_note_failure` counted for a sign-in that
+    then succeeded. Only that one: cleared on success, the count would let anyone
+    with an account of their own sign in between guesses at another's password and
+    never meet the limit. Ten wrong passwords in a window are more than an operator
+    ever types."""
+    with _admin_fails_lock:
+        entry = _admin_fails.get(ip)
+        if entry and entry[0] > 0:
+            entry[0] -= 1
 
 
 # ── Other admin users ──────────────────────────────────────────────────────────
@@ -394,6 +410,9 @@ def update_user(name, password=None, roles=None):
                 "WHERE username = %s",
                 (pw_hash, salt, name),
             )
+            # The new salt already shuts these out (`session_user`); deleting them
+            # here is only tidiness.
+            c.execute("DELETE FROM admin_sessions WHERE username = %s", (name,))
         if roles is not None:
             c.execute(
                 "UPDATE admin_users SET roles = %s WHERE username = %s",
@@ -404,6 +423,7 @@ def update_user(name, password=None, roles=None):
 def delete_user(name):
     with cloud_db.conn() as c:
         c.execute("DELETE FROM admin_users WHERE username = %s", (name,))
+        c.execute("DELETE FROM admin_sessions WHERE username = %s", (name,))
 
 
 def dump_users():
@@ -471,46 +491,24 @@ def _owner_login():
     }
 
 
-# Passwords already checked against a stored hash, so each request after the first
-# skips the PBKDF2: a browser sends Basic credentials with every request, and the
-# panel's polling made that 100k rounds each. Keyed by an HMAC of the stored hash,
-# salt and password under a key that exists only in this process, so the cache
-# holds no password and no hash of one an attacker could test offline; a changed
-# password changes the stored hash, so the old entry simply stops matching.
-# Roles are not cached: they are read with the hash on every request.
-_VERIFIED_TTL = 5 * 60
-_VERIFIED_MAX = 256
-_verified: dict[bytes, float] = {}  # tag -> monotonic expiry
-_verified_lock = threading.Lock()
-_verified_key = secrets.token_bytes(32)
+# ── Signing in, and the sessions it opens ──────────────────────────────────────
+# The password is checked once, at /login (cloud_control), and the browser holds a
+# random token from then on, in an HttpOnly cookie. Each request looks the token up
+# (`session_user`), so signing out, a changed password and a deleted user end a
+# session at once, and roles are read afresh every time.
 
-
-def _password_matches(password, salt, stored):
-    tag = hmac.new(
-        _verified_key, f"{salt}\0{stored}\0{password}".encode(), hashlib.sha256
-    ).digest()
-    now = time.monotonic()
-    with _verified_lock:
-        if _verified.get(tag, 0.0) > now:
-            return True
-    pw_hash, _ = hash_password(password, salt)
-    if not same_text(pw_hash, stored):
-        return False
-    with _verified_lock:
-        if len(_verified) >= _VERIFIED_MAX:
-            for k in [k for k, exp in _verified.items() if exp <= now]:
-                del _verified[k]
-            if len(_verified) >= _VERIFIED_MAX:
-                _verified.clear()
-        _verified[tag] = now + _VERIFIED_TTL
-    return True
+SESSION_COOKIE = "splouch_admin"
+# Signed out after this long unused, and after `SESSION_MAX` whatever happens: a
+# meet weekend needs one sign-in a day, a lost laptop stays signed in a week at most.
+SESSION_IDLE = datetime.timedelta(hours=12)
+SESSION_MAX = datetime.timedelta(days=7)
+# `last_seen` is written at most this often, not on every request the panel polls.
+_SESSION_TOUCH = datetime.timedelta(minutes=5)
 
 
 def verify_user(name, password):
     """The tabs *name* may open when *password* is theirs, else None. One PBKDF2
-    whichever way it goes, so the time taken does not say whether a name exists —
-    unless these credentials were verified in the last few minutes
-    (`_password_matches`), which only their holder can know."""
+    whichever way it goes, so the time taken does not say whether a name exists."""
     owner = _owner_login()
     # compare_digest on the username too: `!=` returns on the first differing
     # character, which given enough attempts reveals it.
@@ -522,26 +520,148 @@ def verify_user(name, password):
             stored, salt, roles = "", "0" * 32, None
         else:
             stored, salt, roles = row["password_hash"], row["salt"], row["roles"]
-    if not _password_matches(password, salt, stored) or roles is None:
+    pw_hash, _ = hash_password(password, salt)
+    if not same_text(pw_hash, stored) or roles is None:
         return None
     return expand_roles(roles)
 
 
+def _token_hash(token):
+    """What `admin_sessions` keeps of a token: 32 random bytes need no slow hash,
+    only one a copy of the table cannot be turned back into a cookie from."""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _login(name):
+    """`(salt, roles)` of *name*'s login as it stands now, or None."""
+    owner = _owner_login()
+    if same_text(name, owner["user"]):
+        return owner["salt"], CLOUD_ROLES
+    row = _user_row(name)
+    return None if row is None else (row["salt"], row["roles"])
+
+
+def start_session(name):
+    """A new session for *name*, whose password was just checked: the token to
+    put in the cookie. None when there is no such login."""
+    login = _login(name)
+    if login is None:
+        return None
+    token = secrets.token_urlsafe(32)
+    with cloud_db.conn() as c:
+        c.execute(
+            "INSERT INTO admin_sessions (token_hash, username, salt) "
+            "VALUES (%s, %s, %s)",
+            (_token_hash(token), name, login[0]),
+        )
+    return token
+
+
+def end_session(token):
+    if token:
+        with cloud_db.conn() as c:
+            c.execute(
+                "DELETE FROM admin_sessions WHERE token_hash = %s",
+                (_token_hash(token),),
+            )
+
+
+def end_sessions(name):
+    """Sign *name* out everywhere."""
+    with cloud_db.conn() as c:
+        c.execute("DELETE FROM admin_sessions WHERE username = %s", (name,))
+
+
+def session_user(token):
+    """`(name, roles)` for a live session's token, else None.
+
+    A session ends when it has gone unused for `SESSION_IDLE`, when it is
+    `SESSION_MAX` old, when its user is gone, and when their password changed
+    since: a new password gets a new salt, and the session holds the one it was
+    opened under. That covers every way a password changes, a restored backup
+    included, without each of them having to remember to sign anyone out.
+    """
+    if not token:
+        return None
+    with cloud_db.conn() as c:
+        row = c.execute(
+            "SELECT username, salt, now() - created AS age, "
+            "now() - last_seen AS idle FROM admin_sessions WHERE token_hash = %s",
+            (_token_hash(token),),
+        ).fetchone()
+    if row is None:
+        return None
+    login = _login(row["username"])
+    if (
+        login is None
+        or not same_text(login[0], row["salt"])
+        or row["idle"] > SESSION_IDLE
+        or row["age"] > SESSION_MAX
+    ):
+        end_session(token)
+        return None
+    if row["idle"] > _SESSION_TOUCH:
+        with cloud_db.conn() as c:
+            c.execute(
+                "UPDATE admin_sessions SET last_seen = now() WHERE token_hash = %s",
+                (_token_hash(token),),
+            )
+    return row["username"], expand_roles(login[1])
+
+
+def prune_sessions():
+    """Forget sessions past their time. From the maintenance pass."""
+    with cloud_db.conn() as c:
+        c.execute(
+            "DELETE FROM admin_sessions WHERE last_seen < now() - %s "
+            "OR created < now() - %s",
+            (SESSION_IDLE, SESSION_MAX),
+        )
+
+
+def set_session_cookie(response, request, token):
+    # Secure whenever the request came over HTTPS, which behind Caddy is always:
+    # uvicorn takes the scheme from X-Forwarded-Proto (docker-compose.yml). Lax,
+    # not Strict, so a link to /admin from elsewhere opens signed in; the writes
+    # that Lax still lets through from a sibling site are `_guard`'s to refuse.
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        max_age=int(SESSION_MAX.total_seconds()),
+        path="/",
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="lax",
+    )
+    return response
+
+
+def clear_session_cookie(response, request):
+    response.delete_cookie(
+        SESSION_COOKIE,
+        path="/",
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="lax",
+    )
+    return response
+
+
 def authenticate(request):
-    """`(name, roles)` for the request's Basic credentials, or None."""
-    hdr = request.headers.get("Authorization", "")
-    if not hdr.startswith("Basic "):
-        return None
-    try:
-        user, _, pw = base64.b64decode(hdr[6:]).decode().partition(":")
-    except Exception:
-        return None
-    roles = verify_user(user, pw)
-    return None if roles is None else (user, roles)
+    """`(name, roles)` for the request's session cookie, or None."""
+    return session_user(request.cookies.get(SESSION_COOKIE, ""))
 
 
-def check_admin(request):
-    return authenticate(request) is not None
+def own_request(request):
+    """True unless another page set this request off: `Sec-Fetch-Site` is absent
+    (not a browser), `same-origin`, or `none` (typed, a bookmark).
+
+    `same-site` is refused too. A site is the registrable domain, so a page on any
+    other name under it (the monitoring status page on its own domain, anything
+    else hosted beside this one) is same-site, and a SameSite=Lax cookie rides its
+    form POST here like one of the panel's own.
+    """
+    return request.headers.get("sec-fetch-site") in (None, "same-origin", "none")
 
 
 class require_role:
@@ -561,41 +681,27 @@ class require_role:
 
 
 def _guard(request: Request, role):
-    # Basic credentials are cached by the browser and sent on a cross-site form POST
-    # too, so without this any page the admin visits could submit to /admin. Only
-    # writes: a cross-site GET cannot read the reply, and a link to /admin from
-    # elsewhere should still open. `Sec-Fetch-Site` is set by the browser and absent
-    # on non-browser clients, which is why absence means allow.
-    # `same-site` too: a site is the registrable domain, so a page on any other
-    # name under it (the monitoring status page on its own domain, anything else
-    # hosted beside this one) could otherwise post here in the admin's name.
-    if request.method not in ("GET", "HEAD") and request.headers.get(
-        "sec-fetch-site"
-    ) not in (None, "same-origin", "none"):
+    # Only writes: a cross-site GET cannot read the reply, and a link to /admin
+    # from elsewhere should still open.
+    if request.method not in ("GET", "HEAD") and not own_request(request):
         raise HTTPException(status_code=403, detail="Cross-site request refused")
-    ip = _admin_client_ip(request)
-    if _admin_locked(ip):
-        # 429, not 401: a browser answers 401 by re-prompting, which would walk the
-        # operator into retrying against a lock that only their waiting clears.
-        raise HTTPException(
-            status_code=429,
-            detail="Too many failed sign-in attempts. Try again later.",
-            headers={"Retry-After": str(int(_ADMIN_FAIL_WINDOW))},
-        )
     who = authenticate(request)
     if who is None:
-        # Only a guess counts. A browser's first request carries no credentials —
-        # it waits for this 401 to ask for them — and is not one.
-        if request.headers.get("Authorization", ""):
-            _admin_note_failure(ip)
-        raise HTTPException(
-            status_code=401,
-            detail="Authentication required",
-            headers={"WWW-Authenticate": 'Basic realm="Splouch Admin"'},
-        )
-    # Not cleared on success: anyone with an account of their own could then sign
-    # in between guesses at another's password and never meet the limit. Ten wrong
-    # passwords in a window are more than an operator ever types.
+        # A page opened in the browser goes to the sign-in form and comes back;
+        # the panel's own fetches get a 401 they can show.
+        if request.method in ("GET", "HEAD") and "text/html" in request.headers.get(
+            "accept", ""
+        ):
+            here = request.url.path + (
+                f"?{request.url.query}" if request.url.query else ""
+            )
+            raise HTTPException(
+                status_code=303,
+                headers={
+                    "Location": "/login?" + urllib.parse.urlencode({"next": here})
+                },
+            )
+        raise HTTPException(status_code=401, detail="Signed out: sign in at /login")
     # A test's stand-in request may have no `state`; a real one always does.
     if hasattr(request, "state"):
         request.state.admin_user, request.state.admin_roles = who

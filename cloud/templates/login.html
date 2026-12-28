@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="{{ ui_lang | default('en', true) }}" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ t.admin_title }}</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.ico">
+    <link rel="stylesheet" href="/static/css/bootstrap-5.3.3.min.css">
+    <link rel="stylesheet" href="/static/css/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/static/css/panel.css">
+    <script>
+    // The panel's saved colour theme, before first paint (admin.html does the same).
+    (function () {
+        var pref = localStorage.getItem('cts_theme') || 'dark';
+        var mode = (pref === 'auto')
+            ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+            : pref;
+        document.documentElement.setAttribute('data-bs-theme', mode);
+    })();
+    </script>
+</head>
+<body class="d-flex align-items-center justify-content-center min-vh-100 p-3">
+    <div class="card w-100" style="max-width:360px;"><div class="card-body p-4">
+        <h1 class="h5 text-center mb-4"><i class="bi bi-cloud me-2"></i>{{ t.admin_title }}</h1>
+        {% if login_locked %}
+        <div class="alert alert-danger small py-2" role="alert">{{ t.login_locked }}</div>
+        {% elif login_failed %}
+        <div class="alert alert-danger small py-2" role="alert">{{ t.login_failed }}</div>
+        {% endif %}
+        <form method="post" action="/login" class="d-flex flex-column gap-3">
+            <input type="hidden" name="next" value="{{ next }}">
+            <div>
+                <label for="username" class="form-label small">{{ t.login_username }}</label>
+                <input type="text" id="username" name="username" class="form-control" value="{{ username | default('', true) }}" autocomplete="username" autocapitalize="none" spellcheck="false" required{% if not username %} autofocus{% endif %}>
+            </div>
+            <div>
+                <label for="password" class="form-label small">{{ t.login_password }}</label>
+                <input type="password" id="password" name="password" class="form-control" autocomplete="current-password" required{% if username %} autofocus{% endif %}>
+            </div>
+            <button type="submit" class="btn btn-primary">{{ t.login_submit }}</button>
+        </form>
+    </div></div>
+</body>
+</html>

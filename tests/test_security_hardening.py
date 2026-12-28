@@ -613,89 +613,63 @@ def test_an_ordinary_lenex_file_still_parses():
 # ── The cloud admin panel throttles guesses ───────────────────────────────────
 
 
+def _cloud_login(monkeypatch, tmp_path):
+    """The control plane with the owner `admin`/`correct-horse` seeded, and a way
+    to try a password at /login from a given address."""
+    sys.path.insert(0, os.path.join(REPO, "cloud"))
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("ADMIN_USER", "admin")
+    monkeypatch.setenv("ADMIN_PASSWORD", "correct-horse")
+    from starlette.testclient import TestClient
+
+    import cloud_auth
+    import cloud_control
+
+    monkeypatch.setattr(cloud_auth, "_admin_fails", {})
+    cloud_auth.load_creds()  # the `pg` fixture empties the store: seed the owner
+
+    def status(user, pw, ip="203.0.113.9"):
+        client = TestClient(
+            cloud_control.app,
+            base_url="https://splouch.org",
+            client=(ip, 50000),
+            follow_redirects=False,
+        )
+        r = client.post("/login", data={"username": user, "password": pw})
+        return {303: 200}.get(r.status_code, r.status_code)
+
+    return cloud_auth, status
+
+
 def test_the_admin_panel_locks_out_a_password_guesser(monkeypatch, tmp_path, pg):
     """One password on the open internet, and fail2ban here only watches sshd.
     The lock also caps the PBKDF2 work an unauthenticated flood can demand."""
-    import base64
-
-    sys.path.insert(0, os.path.join(REPO, "cloud"))
-    monkeypatch.setenv("DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("ADMIN_USER", "admin")
-    monkeypatch.setenv("ADMIN_PASSWORD", "correct-horse")
-    from fastapi import HTTPException
-
-    import cloud_auth
-    import cloud_control as cs
-
-    # The `pg` fixture empties the store, so the login is seeded from the
-    # environment above on first read, as on a new install.
-    monkeypatch.setattr(cloud_auth, "_admin_fails", {})
-    cs._admin_fails = cloud_auth._admin_fails
-
-    class Req:
-        method = "GET"
-
-        def __init__(self, pw, ip="203.0.113.9"):
-            tok = base64.b64encode(f"admin:{pw}".encode()).decode()
-            self.headers = {"Authorization": "Basic " + tok}
-            self.client = type("C", (), {"host": ip})()
-
-    def status(pw, ip="203.0.113.9"):
-        try:
-            cs.require_admin(cast(Request, Req(pw, ip)))
-            return 200
-        except HTTPException as e:
-            return e.status_code
-
-    assert status("correct-horse") == 200  # the real password works
-    for _ in range(cs._ADMIN_FAIL_MAX):
-        assert status("wrong") == 401
-    assert status("wrong") == 429  # locked out
-    assert status("correct-horse") == 429  # and the lock holds
-    assert status("correct-horse", ip="198.51.100.4") == 200  # per-address
+    cloud_auth, status = _cloud_login(monkeypatch, tmp_path)
+    assert status("admin", "correct-horse") == 200  # the real password works
+    for _ in range(cloud_auth._ADMIN_FAIL_MAX):
+        assert status("admin", "wrong") == 401
+    assert status("admin", "wrong") == 429  # locked out
+    assert status("admin", "correct-horse") == 429  # and the lock holds
+    assert status("admin", "correct-horse", ip="198.51.100.4") == 200  # per-address
 
 
-def _cloud_admin(monkeypatch, tmp_path):
-    import base64
-
-    sys.path.insert(0, os.path.join(REPO, "cloud"))
-    monkeypatch.setenv("DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("ADMIN_USER", "admin")
-    monkeypatch.setenv("ADMIN_PASSWORD", "correct-horse")
-    from fastapi import HTTPException
-
-    import cloud_auth
-
-    monkeypatch.setattr(cloud_auth, "_admin_fails", {})
-    monkeypatch.setattr(cloud_auth, "_verified", {})
-
-    class Req:
-        method = "GET"
-
-        def __init__(self, user, pw):
-            self.headers = {}
-            if user is not None:
-                tok = base64.b64encode(f"{user}:{pw}".encode()).decode()
-                self.headers["Authorization"] = "Basic " + tok
-            self.client = type("C", (), {"host": "203.0.113.9"})()
-
-    def status(user, pw=""):
-        try:
-            cloud_auth.require_role(None)(cast(Request, Req(user, pw)))
-            return 200
-        except HTTPException as e:
-            return e.status_code
-
-    return cloud_auth, status
+def test_a_locked_out_guess_runs_no_hash(monkeypatch, tmp_path, pg):
+    cloud_auth, status = _cloud_login(monkeypatch, tmp_path)
+    for _ in range(cloud_auth._ADMIN_FAIL_MAX):
+        status("admin", "wrong")
+    hashed = []
+    monkeypatch.setattr(cloud_auth, "hash_password", lambda *a: hashed.append(a))
+    assert status("admin", "wrong") == 429
+    assert hashed == []
 
 
 def test_signing_in_as_yourself_does_not_reset_the_guess_count(
     monkeypatch, tmp_path, pg
 ):
     """Cleared on every success, the count let anyone with an account of their own
-    sign in between guesses at the owner's password and never meet the limit."""
-    cloud_auth, status = _cloud_admin(monkeypatch, tmp_path)
-    cloud_auth.load_creds()  # seeds the owner
+    sign in between guesses at the owner's password and never meet the limit. Only
+    their own successful attempt is taken back."""
+    cloud_auth, status = _cloud_login(monkeypatch, tmp_path)
     cloud_auth.add_user("meetdesk", "m-pw", ["meets"])
     for _ in range(cloud_auth._ADMIN_FAIL_MAX):
         assert status("admin", "guess") == 401
@@ -703,65 +677,64 @@ def test_signing_in_as_yourself_does_not_reset_the_guess_count(
     assert status("admin", "correct-horse") == 429
 
 
-def test_a_request_without_credentials_is_not_a_guess(monkeypatch, tmp_path, pg):
-    """A browser's first request carries none: it waits for the 401 to ask."""
-    cloud_auth, status = _cloud_admin(monkeypatch, tmp_path)
+def test_signing_in_often_never_locks_you_out(monkeypatch, tmp_path, pg):
+    """Each attempt is counted before its hash, so a success must give its count
+    back: an operator signing in on three laptops all day is not a guesser."""
+    cloud_auth, status = _cloud_login(monkeypatch, tmp_path)
+    for _ in range(cloud_auth._ADMIN_FAIL_MAX * 2):
+        assert status("admin", "correct-horse") == 200
+
+
+def test_a_request_without_a_session_is_not_a_guess(monkeypatch, tmp_path, pg):
+    """Opening /admin signed out is a redirect to the form, never a counted try:
+    otherwise a few reloads of a bookmark would lock the operator out."""
+    cloud_auth, status = _cloud_login(monkeypatch, tmp_path)
+    from starlette.testclient import TestClient
+
+    import cloud_control
+
+    client = TestClient(
+        cloud_control.app, base_url="https://splouch.org", follow_redirects=False
+    )
     for _ in range(cloud_auth._ADMIN_FAIL_MAX + 5):
-        assert status(None) == 401
+        assert client.get("/admin").status_code == 401
+        client.cookies.set(cloud_auth.SESSION_COOKIE, "forged", domain="splouch.org")
     assert status("admin", "correct-horse") == 200
 
 
-def test_a_signed_in_request_skips_the_hash_after_the_first(monkeypatch, tmp_path, pg):
-    """A browser sends Basic credentials with every request, and each ran 100k
-    rounds of PBKDF2. A changed password must still lock out the old one at once."""
-    cloud_auth, status = _cloud_admin(monkeypatch, tmp_path)
-    cloud_auth.load_creds()
-    real = cloud_auth.hash_password
+def test_a_signed_in_request_runs_no_hash(monkeypatch, tmp_path, pg):
+    """The password is checked once, at /login: the panel's polling used to cost
+    100k rounds of PBKDF2 per request, then a cache of verified passwords."""
+    cloud_auth, _ = _cloud_login(monkeypatch, tmp_path)
+    token = cloud_auth.start_session("admin")
     hashed = []
+    monkeypatch.setattr(cloud_auth, "hash_password", lambda *a: hashed.append(a))
 
-    def counting(password, salt=None):
-        hashed.append(password)
-        return real(password, salt)
+    class Req:
+        method = "GET"
+        headers: dict = {}
+        cookies = {cloud_auth.SESSION_COOKIE: token}
 
-    monkeypatch.setattr(cloud_auth, "hash_password", counting)
     for _ in range(5):
-        assert status("admin", "correct-horse") == 200
-    assert hashed == ["correct-horse"]
-    assert status("admin", "wrong") == 401  # a wrong one is hashed every time
-    assert status("admin", "wrong") == 401
-    assert hashed.count("wrong") == 2
-
-    creds = cloud_auth.load_creds()
-    pw_hash, salt = real("new-horse")
-    cloud_auth.save_creds({**creds, "password_hash": pw_hash, "salt": salt})
-    assert status("admin", "correct-horse") == 401
-    assert status("admin", "new-horse") == 200
+        cloud_auth.require_role(None)(cast(Request, Req()))
+    assert hashed == []
+    assert not hasattr(cloud_auth, "_verified"), "no password cache left behind"
 
 
 def test_a_cross_site_post_to_the_admin_panel_is_refused(monkeypatch, tmp_path, pg):
-    """Basic credentials ride a cross-site form POST, so any page the admin visited
-    could switch analytics on in their name or delete a retained meet. A plain link
-    to /admin from elsewhere still has to open."""
-    import base64
-
-    sys.path.insert(0, os.path.join(REPO, "cloud"))
-    monkeypatch.setenv("DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("ADMIN_USER", "admin")
-    monkeypatch.setenv("ADMIN_PASSWORD", "correct-horse")
+    """The session cookie is SameSite=Lax, which a page on a sibling name under the
+    same domain still gets sent with its form POST. A plain link to /admin from
+    elsewhere still has to open."""
+    cloud_auth, _ = _cloud_login(monkeypatch, tmp_path)
     from fastapi import HTTPException
 
-    import cloud_auth
-
-    monkeypatch.setattr(cloud_auth, "_admin_fails", {})
+    token = cloud_auth.start_session("admin")
 
     class Req:
         def __init__(self, method, site):
-            tok = base64.b64encode(b"admin:correct-horse").decode()
             self.method = method
-            self.headers = {"Authorization": "Basic " + tok}
-            if site is not None:
-                self.headers["sec-fetch-site"] = site
-            self.client = type("C", (), {"host": "203.0.113.9"})()
+            self.headers = {} if site is None else {"sec-fetch-site": site}
+            self.cookies = {cloud_auth.SESSION_COOKIE: token}
 
     def status(method, site):
         try:
@@ -785,26 +758,20 @@ def test_an_empty_admin_password_does_not_open_the_panel(monkeypatch, tmp_path, 
     """docker compose expands `$…` in an unquoted .env value, so a password like
     `$tr0ng` reached the control plane as '' — and was seeded as the login, kept
     in the database from then on."""
-    import base64
-
     sys.path.insert(0, os.path.join(REPO, "cloud"))
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     monkeypatch.setenv("ADMIN_USER", "admin")
     monkeypatch.setenv("ADMIN_PASSWORD", "")
     import cloud_auth
 
-    class Req:
-        headers = {"Authorization": "Basic " + base64.b64encode(b"admin:").decode()}
-
-    assert not cloud_auth.check_admin(Req())
+    assert cloud_auth.verify_user("admin", "") is None
     with cloud_auth.cloud_db.conn() as c:
         assert c.execute("SELECT 1 FROM admin").fetchone() is None, "seeded empty"
 
     monkeypatch.setenv("ADMIN_PASSWORD", "correct-horse")
-    Req.headers = {
-        "Authorization": "Basic " + base64.b64encode(b"admin:correct-horse").decode()
-    }
-    assert cloud_auth.check_admin(Req()), "fixing .env must seed the login"
+    assert cloud_auth.verify_user("admin", "correct-horse") is not None, (
+        "fixing .env must seed the login"
+    )
 
 
 def test_the_installer_writes_the_typed_login_quoted():

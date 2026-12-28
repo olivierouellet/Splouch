@@ -91,7 +91,6 @@ _load_keys = cloud_auth.load_keys
 _load_creds = cloud_auth.load_creds
 _save_creds = cloud_auth.save_creds
 _hash_password = cloud_auth.hash_password
-_check_admin = cloud_auth.check_admin
 _ADMIN_FAIL_MAX = cloud_auth._ADMIN_FAIL_MAX
 _admin_fails = cloud_auth._admin_fails
 
@@ -184,6 +183,7 @@ def _maintain():
     cloud_registry.sweep_expired()
     cloud_analytics.forget_gone()
     cloud_registry.advance_rollout()
+    cloud_auth.prune_sessions()
 
 
 async def _maintenance_loop():
@@ -1121,12 +1121,72 @@ def route_picker_config(request: Request):
     }
 
 
+def _safe_next(target):
+    """`?next=` reduced to a page of the panel, or `/admin`.
+
+    Anything else would make the sign-in form an open redirect: a link that shows
+    this server's form and lands somewhere else afterwards. Browsers read `//host`,
+    `/\\host` and a path with a tab or newline in it as another server.
+    """
+    if (
+        target.startswith("/admin")
+        and "\\" not in target
+        and not any(ord(c) < 0x20 or ord(c) == 0x7F for c in target)
+    ):
+        return target
+    return "/admin"
+
+
+def _login_page(request, status=200, **ctx):
+    t = _load_cloud_strings(request)
+    resp = render(request, "login.html", t=t, ui_lang=_admin_lang(request), **ctx)
+    resp.status_code = status
+    return resp
+
+
+@app.get("/login", tags=["Admin"])
+def route_login_form(request: Request):
+    nxt = _safe_next(request.query_params.get("next", ""))
+    if cloud_auth.authenticate(request) is not None:
+        return RedirectResponse(nxt, status_code=303)
+    return _login_page(request, next=nxt)
+
+
+@app.post("/login", tags=["Admin"])
+async def route_login(request: Request):
+    # A page elsewhere must not sign the admin's browser in under its own account.
+    if not cloud_auth.own_request(request):
+        return Response("Cross-site request refused", status_code=403)
+    form = await request.form()
+    name = str(form.get("username", "")).strip()
+    password = str(form.get("password", ""))
+    nxt = _safe_next(str(form.get("next", "")))
+    ip = cloud_auth._admin_client_ip(request)
+    # On the loop, with no await between them: the lock is checked and this
+    # attempt counted before any PBKDF2 runs, so a burst of parallel guesses
+    # cannot all pass the check first (cloud_auth's throttle).
+    if cloud_auth._admin_locked(ip):
+        resp = _login_page(request, 429, next=nxt, login_locked=True)
+        resp.headers["Retry-After"] = str(int(cloud_auth._ADMIN_FAIL_WINDOW))
+        return resp
+    cloud_auth._admin_note_failure(ip)
+    roles = await run_in_threadpool(cloud_auth.verify_user, name, password)
+    token = None
+    if roles is not None:
+        token = await run_in_threadpool(cloud_auth.start_session, name)
+    if token is None:
+        return _login_page(request, 401, next=nxt, login_failed=True, username=name)
+    cloud_auth._admin_forgive(ip)
+    return cloud_auth.set_session_cookie(
+        RedirectResponse(nxt, status_code=303), request, token
+    )
+
+
 @app.get("/logout", tags=["Admin"])
-def route_logout():
-    return Response(
-        'Logged out — <a href="/admin">sign in again</a>',
-        status_code=401,
-        headers={"WWW-Authenticate": 'Basic realm="Splouch Admin"'},
+def route_logout(request: Request):
+    cloud_auth.end_session(request.cookies.get(cloud_auth.SESSION_COOKIE, ""))
+    return cloud_auth.clear_session_cookie(
+        RedirectResponse("/login", status_code=303), request
     )
 
 
@@ -2117,11 +2177,15 @@ def _admin_action(form, request):
                 _save_creds(creds)
             else:
                 cloud_auth.update_user(me, password=new_pw1)
-            return Response(
-                'Credentials updated — <a href="/admin">sign in with new credentials</a>',
-                status_code=401,
-                headers={"WWW-Authenticate": 'Basic realm="Splouch Admin"'},
-            )
+            # Every session of this login ends, on every device, and this browser
+            # gets a new one under the new password (and name), so whoever had the
+            # old password is out and the person who changed it is not.
+            cloud_auth.end_sessions(me)
+            token = cloud_auth.start_session(creds["user"] if owner else me)
+            resp = RedirectResponse("/admin", status_code=303)
+            if token:
+                cloud_auth.set_session_cookie(resp, request, token)
+            return resp
         return _admin_page(request, t=t, creds_error=error)
     return None
 

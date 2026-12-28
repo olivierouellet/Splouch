@@ -341,11 +341,12 @@ def test_a_lost_analytics_batch_is_dropped_not_hoarded(control_down, monkeypatch
 
 def _admin_get(monkeypatch):
     """GET /admin through the whole app, signed in with the seeded login."""
-    import base64
+    import cloud_auth
 
     monkeypatch.setenv("ADMIN_USER", "admin")
     monkeypatch.setenv("ADMIN_PASSWORD", "pw")
-    token = base64.b64encode(b"admin:pw").decode()
+    assert cloud_auth.verify_user("admin", "pw")  # seeds the login, then checks it
+    token = cloud_auth.start_session("admin")
     scope = {
         "type": "http",
         "asgi": {"version": "3.0"},
@@ -358,7 +359,7 @@ def _admin_get(monkeypatch):
         "root_path": "",
         "headers": [
             (b"host", b"splouch.org"),
-            (b"authorization", f"Basic {token}".encode()),
+            (b"cookie", f"{cloud_auth.SESSION_COOKIE}={token}".encode()),
         ],
         "client": ("203.0.113.9", 5000),
         "server": ("splouch.org", 443),
