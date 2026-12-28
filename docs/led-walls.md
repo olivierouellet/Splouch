@@ -30,6 +30,11 @@ choices in the row help on a wall too:
   header's runs. Each lane shows its split while the console holds it; with lap
   counts on, the split and the lap then take turns until the next touch, and
   without them the lane is empty until then.
+- **Lap places → At every wall** shows each lane's order at the wall it has just
+  touched, in the place column, for as long as its time stands there. The Pi works it
+  out from the length counts, so it is only as good as they are: on a CTS Gen6, which
+  infers lengths from touchpad stops, a missed touch puts a lane at the wrong wall.
+  **Console only** shows just the places the console itself sends at a wall.
 
 ## How tall a wall needs to be
 

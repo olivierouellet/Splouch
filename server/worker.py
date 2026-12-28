@@ -17,7 +17,7 @@ import bus
 import relay
 import state
 from console_decoders import make_decoder, same_decoding
-from console_decoders.utils import split_step
+from console_decoders.utils import parse_time_hundredths, split_step
 from meet_data import (
     _build_results_snapshot,
     _get_next_heats,
@@ -36,6 +36,7 @@ from meet_data import (
     send_event_info,
 )
 from meet_parsers.meet_file import is_csv, load_structured
+from split_places import SplitPlaces
 from splouch_times import wire_time
 
 
@@ -367,6 +368,27 @@ def _add_lane_deltas(updates):
         updates[f"lane_delta{i}"] = html
         updates[f"lane_delta_seconds{i}"] = secs
         updates[f"lane_delta_better{i}"] = better
+
+
+# The order at each wall, for the TVs set to show it (split_places.py).
+_split_places = SplitPlaces()
+
+
+def _add_split_places(updates, new_heat=False):
+    if new_heat:
+        _split_places.reset(updates)
+    decoder = state._decoder
+    _split_places.on_updates(
+        updates,
+        running=state._running_lanes,
+        at_split=decoder.lane_at_split,
+        expected=int(
+            updates.get("expected_splits") or state.board.get("expected_splits") or 0
+        ),
+        hundredths=lambda row: parse_time_hundredths(
+            updates.get(f"lane_time{row}") or decoder.get_lane_time(row)
+        ),
+    )
 
 
 def _packet_summary(updates):
@@ -764,6 +786,7 @@ def _apply_updates(updates):
         _auto_dismiss_overlay()
 
     official = updates.pop("results_official", None)
+    new_heat = "event_changed" in updates
 
     if "event_changed" in updates and state._awaiting_validation:
         # The operator moved on before validating: the heat being left is published
@@ -780,6 +803,7 @@ def _apply_updates(updates):
         _on_scratch_changed(updates)
 
     _add_lane_deltas(updates)
+    _add_split_places(updates, new_heat)
     state.update.update(updates)
 
     _emit_scoreboard_update()

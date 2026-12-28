@@ -83,7 +83,7 @@ same reason.
 | `reset` | `{}` | what is on the board is stale — clear it (§2.2) |
 | `reload` | `{}` | settings/theme changed — client should re-fetch config and redraw |
 | `update` | `{ "target": "<ref>" }` | move to *ref* and restart (native clients only) |
-| `display_view` | `{ "view": "live"\|"results"\|"next"\|"schedule", "ready": bool, "lane_direction": "up"\|"down", "results_sort": "lane"\|"place", "event_name": "long"\|"short", "alternate": "off"\|"on", "pixel_font": "silkscreen"\|"tiny5"\|"pixelify", "short_names": "off"\|"first"\|"last", "lane_times": "running"\|"splits", "canvas": { "x", "y", "width", "height" }\|null }` | to one TV only: what to show and how; sent after `register` and on every change (native clients only) |
+| `display_view` | `{ "view": "live"\|"results"\|"next"\|"schedule", "ready": bool, "lane_direction": "up"\|"down", "results_sort": "lane"\|"place", "event_name": "long"\|"short", "alternate": "off"\|"on", "pixel_font": "silkscreen"\|"tiny5"\|"pixelify", "short_names": "off"\|"first"\|"last", "lane_times": "running"\|"splits", "split_places": "off"\|"on", "canvas": { "x", "y", "width", "height" }\|null }` | to one TV only: what to show and how; sent after `register` and on every change (native clients only) |
 | `identify` | `{ "active": bool, "seconds"?: int }` | to one TV only: turn the wall clock green for *seconds*, or stop early (native clients only) |
 
 #### 2.1 `meet_live`
@@ -224,6 +224,11 @@ then — where laps are counted and there is no diff column to show them — its
 and its lap count in turn until the next touch, or nothing. On three columns (an LED
 wall, or `alternate`) no lane runs a clock on `running` either: a lane shows its
 split while the console holds it, its lap count in between, or nothing.
+
+`split_places` is the TV's too, and starts `off`: a lane standing at a wall shows
+only the place the console gives it there, if any (`lane_at_split<i>`). `on` also
+shows the Pi's order at that wall, `lane_split_place<i>` (§5.1), in the place's
+cell, for as long as the lane stands there.
 
 `canvas` is the part of the TV's screen the board draws in, in pixels of its own
 output: `null` for the whole screen, which every TV starts on. It is for an LED wall,
@@ -432,6 +437,7 @@ Lane keys are 1-indexed (`<i>` = 1…12).
 | `lane_time<i>` | string | finish/split time, e.g. `"0:25.61"` |
 | `lane_place<i>` | string | rank, space when none |
 | `lane_running<i>` | bool | lane clock active |
+| `lane_split_place<i>` | string | The lane's order at the wall it stands at mid-race, as the Pi works it out from the length counts (`lane_splits<i>`) and the times the lanes stopped on: one more than the lanes that stopped there faster and those already past it. Set when the lane reaches a wall and while it stands there, `""` the moment its clock runs again, when the console gives it a place, and at a new heat; never for the last length, whose place is the console's finish. Not a finish: it ends no race and earns no podium. Only as good as the count (a CTS Gen6 infers lengths from touchpad stops). Not given where the console sends its own place at the wall (`lane_at_split<i>`). A TV shows it on `split_places` `on` (§3); the apps ignore it |
 | `lane_at_split<i>` | bool | `lane_place<i>` is the order at a wall mid-race, not a finish. A board that reads "heat over" from places (the kiosk and the Qt board) counts this lane as still swimming. Sent by an RTD console set to show places at splits (Settings → Timing, *Places at a split*), and by an OSM6 console (Quantum, ARES 21 GP output) while a split shows on its lane; absent means `false`. The apps ignore it |
 | `lane_delta<i>` | string | **HTML** `<span class="delta-better\|delta-worse">±s.hh</span>` vs seed (for the browser) |
 | `lane_delta_seconds<i>` | float\|null | **structured** signed delta vs seed in seconds (negative = faster); `null` when no seed/time, or the seed was swum in another course (§5.8 `seed_course`) |
@@ -1137,6 +1143,11 @@ can tell the console has stopped talking to it. Faces, both palettes: `family`
 ---
 
 ## Changelog
+
+- **Added since v2, additive**: `lane_split_place<i>` in `update_scoreboard` (§5.1),
+  the Pi's order at each wall for a lane standing there, and `split_places` in
+  `display_view` (§3), `off` or `on`, whether a TV shows it. A client that ignores
+  both is unchanged.
 
 - **Added since v2, additive**: `status` per lane in `results_snapshot` (§5.2), `DSQ`
   once Meet Manager disqualifies the swim, which then has no place or gap; the other

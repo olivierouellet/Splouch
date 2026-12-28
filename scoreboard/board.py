@@ -319,6 +319,12 @@ class LaneRow(QFrame):
         # `lane_at_split<i>`: the place is the order at a wall mid-race, not a
         # finish (an RTD console set to show places at splits).
         self.at_split = False
+        # Settings → Displays → TVs → Lap places: on `on`, a lane standing at a
+        # wall shows the Pi's order there, `lane_split_place<i>`, in the place's
+        # cell. Kept apart from `_place`, which is the finish: the podium and the
+        # heat being over read that one alone.
+        self.split_places = False
+        self._split_place = ""
         # Whether the delta cell is currently showing a lap count rather than a
         # delta, and whether that lap is the final stretch — `apply_theme` needs both
         # to know which of the three colours the cell owes after a reload.
@@ -578,8 +584,8 @@ class LaneRow(QFrame):
             return "club", self.club_label.text()
         if self._phase == 1 and self.delta_label.text() and not self._lap_shown:
             return "gap", self.delta_label.text()
-        if self._phase == 2 and self._place:
-            return "place", self._place
+        if self._phase == 2 and self.place_shown():
+            return "place", self.place_shown()
         return "time", self._time_text
 
     def _paint_cell(self):
@@ -604,6 +610,19 @@ class LaneRow(QFrame):
             elif self._time_anim is None:
                 self._style_time(cfg.color("time"))
         self.time_label.setText(text)
+
+    def place_shown(self) -> str:
+        """The place the lane shows: its finish, else on Lap places its order at
+        the wall it stands at."""
+        return self._place or (self._split_place if self.split_places else "")
+
+    def set_split_places(self, on: bool):
+        """Lap places on or off: the order at each wall in the place's cell."""
+        on = bool(on)
+        if on != self.split_places:
+            self.split_places = on
+            self.place_label.setText(self.place_shown())
+            self._paint_cell()
 
     def time_text(self) -> str:
         """The lane's time: the clock while it runs, else its own, whatever an
@@ -897,6 +916,7 @@ class LaneRow(QFrame):
         self.delta_label.setText("")
         self.place_label.setText("")
         self._place = ""
+        self._split_place = ""
         self._time_text = ""
         # Hands the delta cell back before the next heat writes into it — otherwise
         # the pulse would run on under a blank cell, and the first delta of the new
@@ -999,8 +1019,9 @@ class LaneRow(QFrame):
         # row gold while everyone else is still swimming.
         place = (snapshot.get(f"lane_place{i}", "") or "").strip()
         self._place = place
+        self._split_place = (snapshot.get(f"lane_split_place{i}", "") or "").strip()
         self.at_split = bool(snapshot.get(f"lane_at_split{i}"))
-        self.place_label.setText(place)
+        self.place_label.setText(self.place_shown())
         self._paint_cell()
         self.drop_stale_podium(_PODIUM_FADE_MS)
 
@@ -1390,6 +1411,8 @@ class BoardWindow(QWidget):
         self.alternate = False
         self.club_column = True
         self.name_style = "off"
+        # Lap places: each lane's order at the wall it stands at (`set_split_places`).
+        self.split_places = False
         # Lane times on splits only, and the timer that turns every swimming lane
         # between its split and its lap count together.
         self.splits = False
@@ -2029,6 +2052,15 @@ class BoardWindow(QWidget):
         for row in self.rows:
             row.set_name_style(style)
 
+    def set_split_places(self, mode: str):
+        """Settings → Displays → TVs → Lap places: `on` shows each lane's order at
+        the wall it stands at, `lane_split_place<i>`, for as long as it stands
+        there; `off`, only the places the console sends."""
+        on = mode == "on"
+        self.split_places = on
+        for row in self.rows:
+            row.set_split_places(on)
+
     def set_lane_times(self, mode: str):
         """Settings → Displays → TVs → Lane times: `running`, a clock in every
         swimming lane as the browser board has it, or `splits`, the header's clock
@@ -2247,6 +2279,7 @@ class BoardWindow(QWidget):
                     "lane_running",
                     "lane_splits",
                     "lane_at_split",
+                    "lane_split_place",
                 )
             )
             and key not in keep

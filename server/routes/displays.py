@@ -52,6 +52,10 @@ OPTIONS = {
     # board has it, or only its last split — the header's clock alone running —
     # turning with its lap count. No pool setting: every TV starts running.
     "lane_times": ("running", "splits"),
+    # A lane standing at a wall: no place but the console's ('off'), or its order
+    # there as the Pi works it out (`split_places.py`). No pool setting: every TV
+    # starts off.
+    "split_places": ("off", "on"),
 }
 # A TV's canvas: the rectangle of its screen the board draws in, for an LED wall
 # whose sending card shows one part of the HDMI picture. Pixels of the TV's own
@@ -86,8 +90,9 @@ def available_views() -> list[str]:
 
 def _pool_default(key: str) -> str:
     """The pool's value for an option, from Displays → Appearance. The event name,
-    the time cell, the LED font, short names and lane times have none there: a TV
-    starts short, not alternating, on Silkscreen, with names whole and running."""
+    the time cell, the LED font, short names, lane times and lap places have none
+    there: a TV starts short, not alternating, on Silkscreen, with names whole,
+    running, and no place at a wall but the console's."""
     if key == "event_name":
         return "short"
     if key == "alternate":
@@ -98,6 +103,8 @@ def _pool_default(key: str) -> str:
         return "off"
     if key == "lane_times":
         return "running"
+    if key == "split_places":
+        return "off"
     source = "board_lane_direction" if key == "lane_direction" else key
     value = state.settings.get(source, OPTIONS[key][0])
     return value if value in OPTIONS[key] else OPTIONS[key][0]

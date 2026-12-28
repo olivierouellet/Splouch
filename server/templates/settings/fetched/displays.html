@@ -44,14 +44,16 @@
                time cell: alternating shows the club, gap and place in turn on three
                columns, for a narrow screen. Then how a name too long for its row is
                shortened, shown by example: the examples need no translation. Last, a
-               swimming lane's time: the clock running, or its last split only. #}
-            {% set option_words = {'lane_direction': t.tvs_lane_order, 'results_sort': t.tvs_sort, 'event_name': t.tvs_event_name, 'alternate': t.tvs_alternate, 'short_names': t.tvs_names, 'lane_times': t.tvs_lane_times} %}
+               swimming lane's time: the clock running, or its last split only; and the
+               order at each wall, or only the console's places. #}
+            {% set option_words = {'lane_direction': t.tvs_lane_order, 'results_sort': t.tvs_sort, 'event_name': t.tvs_event_name, 'alternate': t.tvs_alternate, 'short_names': t.tvs_names, 'lane_times': t.tvs_lane_times, 'split_places': t.tvs_split_places} %}
             {% for key, choices in (('lane_direction', (('up', t.tvs_lanes_up), ('down', t.tvs_lanes_down))),
                                     ('results_sort', (('lane', t.disp_by_lane), ('place', t.disp_by_position))),
                                     ('event_name', (('long', t.tvs_event_long), ('short', t.tvs_event_short))),
                                     ('alternate', (('off', t.tvs_alternate_off), ('on', t.tvs_alternate_on))),
                                     ('short_names', (('off', t.tvs_names_full), ('first', 'J. Tremblay'), ('last', 'Julie T.'))),
-                                    ('lane_times', (('running', t.tvs_lane_running), ('splits', t.tvs_lane_splits)))) %}
+                                    ('lane_times', (('running', t.tvs_lane_running), ('splits', t.tvs_lane_splits))),
+                                    ('split_places', (('off', t.tvs_split_places_off), ('on', t.tvs_split_places_on)))) %}
             {% if key != 'results_sort' or 'results' in views %}
             <div class="btn-group btn-group-sm" role="group" aria-label="{{ option_words[key] }}">
                 {% for value, word in choices %}

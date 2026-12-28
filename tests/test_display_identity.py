@@ -108,6 +108,7 @@ def test_a_new_tv_is_remembered(server):
             "pixel_font": "silkscreen",
             "short_names": "off",
             "lane_times": "running",
+            "split_places": "off",
         }
     }
     assert server == [1]
