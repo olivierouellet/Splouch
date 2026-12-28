@@ -5,7 +5,7 @@ import relay
 import state
 from console_decoders.utils import parse_time_hundredths
 from meet_parsers.lenex_parser import ROUND_NAMES
-from splouch_times import heat_official, lane_times
+from splouch_times import DISQUALIFIED, heat_official, lane_times
 
 
 def _delta_hundredths(finish_str, seed_str):
@@ -391,6 +391,106 @@ def _get_next_heats(after_event=0, after_heat=0, n=3, num_lanes=8):
     return result
 
 
+def _official_results(event, heat, round_key):
+    """{lane: {"time", "status"}} Meet Manager has made official for *heat* of
+    *event*'s round *round_key* (`""`: the number's only round), or {}."""
+    m = state.meet
+    if not m.rounds:
+        return m.results.get(event, {}).get(heat, {})
+    for r in m.rounds:
+        if r["event"] == event and (
+            r["round"] == round_key or (not round_key and r["live"])
+        ):
+            return r["results"].get(heat, {})
+    return {}
+
+
+# The `results_snapshot` last sent with Meet Manager's word added (`results_shown`),
+# so a reload that changes nothing for that heat sends nothing.
+_results_sent: dict = {}
+
+
+def results_shown(snap):
+    """*snap*, a heat's results as the console gave them, with what Meet Manager has
+    made official since: a lane it disqualified carries `status` `DSQ`, no place and
+    no gap, and no time if Settings hides a DQ's (`dq_times_hidden`); the lanes it
+    finished behind move up a place each (docs/api.md §5.2).
+
+    Applied each time the results are sent, never stored: `_last_results_snapshot`
+    stays the console's, so the places are worked out afresh whenever Meet
+    Manager changes its mind, and the worker compares console with console.
+    """
+    try:
+        ev, ht = int(snap.get("event") or 0), int(snap.get("heat") or 0)
+    except (AttributeError, TypeError, ValueError):
+        return snap
+    if not (ev and ht):
+        return snap
+    official = _official_results(ev, ht, snap.get("round", ""))
+    dq = {
+        lane
+        for lane, res in official.items()
+        if (res or {}).get("status") == DISQUALIFIED
+    }
+    lanes = snap.get("lanes") or []
+    if not any(r.get("channel") in dq for r in lanes):
+        return snap
+    hide = dq_times_hidden()
+    # The console's places of the disqualified, to count how many finished ahead of
+    # each other lane. A tie with one keeps its place: the swimmer level with a DQ
+    # is still the first after those ahead.
+    dq_places = [
+        r.get("place_int", 99)
+        for r in lanes
+        if r.get("channel") in dq and r.get("place_int", 99) < 99
+    ]
+    shown = []
+    for r in lanes:
+        if r.get("channel") in dq:
+            r = {
+                **r,
+                "status": DISQUALIFIED,
+                "place": "",
+                "place_int": 99,
+                "delta": "",
+                "delta_seconds": None,
+                "delta_better": None,
+            }
+            if hide:
+                r["time"] = ""
+        elif r.get("place_int", 99) < 99:
+            ahead = sum(1 for p in dq_places if p < r["place_int"])
+            if ahead:
+                place = r["place_int"] - ahead
+                r = {**r, "place": str(place), "place_int": place}
+        shown.append(r)
+    if snap.get("sort") == "place":
+        shown.sort(key=lambda r: (r.get("place_int", 99), r.get("channel", 0)))
+    return {**snap, "lanes": shown}
+
+
+def send_results_if_changed():
+    """Meet Manager's results, or the DQ box, changed: send the last heat's results
+    again if what they show is no longer what was sent (`results_shown`)."""
+    snap = state._last_results_snapshot
+    if not snap:
+        return
+    shown = results_shown(snap)
+    if shown == _results_sent.get("snap"):
+        return
+    _results_sent["snap"] = shown
+    bus.emit("/results", "results_snapshot", shown)
+    relay.relay_emit("results_snapshot", shown)
+
+
+def publish_results(snap):
+    """Send a heat's results, Meet Manager's word included, to every screen."""
+    shown = results_shown(snap)
+    _results_sent["snap"] = shown
+    bus.emit("/results", "results_snapshot", shown)
+    relay.relay_emit("results_snapshot", shown)
+
+
 def _build_results_snapshot():
     ev, ht = (
         state._decoder.last_event_sent
@@ -761,6 +861,7 @@ def meet_changed():
             )
         },
     )
+    send_results_if_changed()
     for hook in meet_change_hooks:
         hook()
 

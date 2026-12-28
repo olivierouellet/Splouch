@@ -424,3 +424,70 @@ def test_the_meet_page_stores_the_dq_box(pi_meet, monkeypatch):
     assert ("/schedule", "schedule_update") in emitted
     _post({"dq_times_submit": "1"}, monkeypatch)
     assert state.settings["dq_hide_times"] is False
+
+
+# ── Meet Manager's DQ on the Results screens (docs/api.md §5.2) ──────────────
+
+
+def _finished(sort="lane"):
+    """Heat 1 of event 1 as the console finished it: lane 4, disqualified in Meet
+    Manager, touched first; lane 3 second; lane 6, in no meet file, third."""
+    return {
+        "event": "1",
+        "heat": "1",
+        "round": "",
+        "sort": sort,
+        "lanes": [
+            {"channel": 3, "place": "2", "place_int": 2, "time": "30.15",
+             "delta": "x", "delta_seconds": -0.85, "delta_better": True},
+            {"channel": 4, "place": "1", "place_int": 1, "time": "30.11",
+             "delta": "y", "delta_seconds": 0.61, "delta_better": False},
+            {"channel": 6, "place": "3", "place_int": 3, "time": "31.00",
+             "delta": "", "delta_seconds": None, "delta_better": None},
+        ],
+    }  # fmt: skip
+
+
+def test_a_dq_has_no_place_and_the_rest_move_up(pi_meet, monkeypatch):
+    import meet_data
+
+    monkeypatch.setitem(state.settings, "dq_hide_times", False)
+    shown = {r["channel"]: r for r in meet_data.results_shown(_finished())["lanes"]}
+    assert shown[4]["status"] == "DSQ"
+    assert (shown[4]["place"], shown[4]["place_int"]) == ("", 99)
+    assert shown[4]["time"] == "30.11" and shown[4]["delta_seconds"] is None
+    assert (shown[3]["place"], shown[6]["place"]) == ("1", "2")
+    assert "status" not in shown[3]
+    monkeypatch.setitem(state.settings, "dq_hide_times", True)
+    shown = meet_data.results_shown(_finished("place"))["lanes"]
+    assert [r["channel"] for r in shown] == [3, 6, 4]
+    assert shown[2]["time"] == ""
+
+
+def test_the_console_s_snapshot_is_left_as_it_was(pi_meet):
+    """Worked out each time it is sent, so a later change of mind in Meet Manager
+    starts again from the console's places."""
+    import meet_data
+
+    snap = _finished()
+    meet_data.results_shown(snap)
+    assert snap == _finished()
+    other = {**_finished(), "heat": "2"}  # no DQ there: sent as it is
+    assert meet_data.results_shown(other) is other
+
+
+def test_a_dq_entered_after_the_finish_is_sent_again(pi_meet, monkeypatch):
+    import meet_data
+
+    sent = []
+    monkeypatch.setattr(meet_data.bus, "emit", lambda ns, ev, d=None: sent.append(ev))
+    monkeypatch.setattr(meet_data.relay, "relay_emit", lambda ev, d: None)
+    monkeypatch.setattr(state, "_last_results_snapshot", _finished())
+    monkeypatch.setattr(meet_data, "_results_sent", {})
+    meet_data.send_results_if_changed()
+    assert sent.count("results_snapshot") == 1
+    meet_data.send_results_if_changed()  # nothing new for that heat
+    assert sent.count("results_snapshot") == 1
+    monkeypatch.setitem(state.settings, "dq_hide_times", True)
+    meet_data.meet_changed()  # the DQ box, or a reload: the time goes
+    assert sent.count("results_snapshot") == 2

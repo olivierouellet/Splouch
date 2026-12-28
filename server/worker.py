@@ -32,6 +32,7 @@ from meet_data import (
     get_lane_seed_time,
     has_heat,
     heat_step,
+    publish_results,
     send_event_info,
 )
 from meet_parsers.meet_file import is_csv, load_structured
@@ -471,8 +472,7 @@ def _confirm_results(snap, reason):
     if was_pending:
         _emit_results_pending(False)
     bus.emit("/scoreboard", "race_finished", {})
-    bus.emit("/results", "results_snapshot", snap)
-    relay.relay_emit("results_snapshot", snap)
+    publish_results(snap)
 
 
 def _validation_timeout(gen):
@@ -536,8 +536,7 @@ def _on_race_state_changed(now_finished, updates=None):
                 print("[race-state] results confirmed", flush=True)
                 _remember_console_times(snap)
                 bus.emit("/scoreboard", "race_finished", {})
-                bus.emit("/results", "results_snapshot", snap)
-                relay.relay_emit("results_snapshot", snap)
+                publish_results(snap)
 
         bus.run_bg(_finish_task)
 

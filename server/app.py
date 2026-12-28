@@ -20,7 +20,7 @@ from starlette.middleware.sessions import SessionMiddleware
 import bus
 import hardware
 import state
-from meet_data import _get_next_heats, send_event_info
+from meet_data import _get_next_heats, results_shown, send_event_info
 from routes.appearance import router as appearance_router
 from routes.debug import router as debug_router
 from routes.displays import (
@@ -564,7 +564,9 @@ async def ws_results(ws: WebSocket):
     await bus.manager.connect(ws, "/results")
     await bus.manager.send(ws, "meet_live", {"live": state._meet_live})
     if state._last_results_snapshot:
-        await bus.manager.send(ws, "results_snapshot", state._last_results_snapshot)
+        await bus.manager.send(
+            ws, "results_snapshot", results_shown(state._last_results_snapshot)
+        )
     ev, ht = (
         state._decoder.last_event_sent
         if state._decoder.last_event_sent != (0, 0)

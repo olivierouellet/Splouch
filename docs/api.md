@@ -556,6 +556,16 @@ place. `delta` is browser HTML;
 `delta_seconds`/`delta_better` are the structured equivalents (`null` when no seed).
 `first` is the swimmer's first name, as `lane_first<i>` (§5.1).
 
+**Meet Manager's DQ.** Once Meet Manager disqualifies a swim of the heat (§5.8
+`result_status` `DSQ`), its lane carries `"status": "DSQ"`, an empty `place`,
+`place_int` 99 and no gap (`delta` `""`, `delta_seconds`/`delta_better` `null`); its
+`time` is the console's, or `""` when the operator hides a DQ's times (§5.8). Each lane
+the disqualified swimmer finished ahead of moves up one place, so `place` and the
+podium are Meet Manager's order. Absent `status` is a finish. The Pi sends the snapshot
+again when Meet Manager's results for the heat change, so a DQ entered after the
+finish reaches the screens showing it. Draw `status` as written, in place of the time,
+as the Schedule does (`app.md` `S-22`).
+
 ### 5.3 `next_heats`
 
 Sent on `/ws/results` on connect, on every heat change, and whenever the loaded meet
@@ -1127,6 +1137,12 @@ can tell the console has stopped talking to it. Faces, both palettes: `family`
 ---
 
 ## Changelog
+
+- **Added since v2, additive**: `status` per lane in `results_snapshot` (§5.2), `DSQ`
+  once Meet Manager disqualifies the swim, which then has no place or gap; the other
+  lanes' places follow Meet Manager's order, and the snapshot is sent again when its
+  results change. A client that ignores `status` shows the lane's console time, or a
+  dash when the operator hides it, with no place.
 
 - **Changed since v2, the version stands**: a `DSQ` lane on the Schedule (§5.8) can
   carry `console_time` and `result_time` as `""`, when the operator hides a

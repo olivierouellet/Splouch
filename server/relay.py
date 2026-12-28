@@ -672,7 +672,11 @@ def _run(stop=None):
             if state.board:
                 _send_raw(ws, "update_scoreboard", dict(state.board))
             if state._last_results_snapshot:
-                _send_raw(ws, "results_snapshot", state._last_results_snapshot)
+                from meet_data import results_shown
+
+                _send_raw(
+                    ws, "results_snapshot", results_shown(state._last_results_snapshot)
+                )
             print("[relay] connected to cloud", flush=True)
 
             # Receive loop: the relay is mostly outbound, but recv() keeps the
