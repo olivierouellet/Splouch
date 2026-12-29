@@ -48,7 +48,7 @@ Swimmers, clubs and times are fictional (a bundled test recording).
 | [Installation](docs/installation.md) | Pi #1 (server), Pi #2 (kiosk), updating, reinstalling |
 | [Admin guide](docs/admin.md) | Meet-day workflow, settings tabs, pages, localisation |
 | [Cloud relay](docs/cloud.md) | Public scoreboard for remote attendees |
-| [LED walls](docs/led-walls.md) | Driving an LED wall from a TV Pi, and how tall it needs to be |
+| [LED walls](docs/led-walls.md) | Driving an LED wall from a TV Pi, how big it needs to be, and choosing panels |
 | [Troubleshooting](docs/troubleshooting.md) | `splouch.local` unreachable, browser stuck on https, `apt` behind a proxy |
 | [Development](docs/development.md) | Data flow, adding a console decoder, bundled assets |
 | [API contract](docs/api.md) | WebSocket + REST contract for native clients (TV / iOS / Android) |
@@ -181,7 +181,7 @@ Les trois derniers documents n'existent qu'en anglais.
 | [Installation](docs/installation.md#installation-fr) | Pi n° 1 (serveur), Pi n° 2 (kiosque), mise à jour, réinstallation |
 | [Guide d'administration](docs/admin.md#admin-guide-fr) | Déroulement d'une compétition, onglets des réglages, pages, localisation |
 | [Relais cloud](docs/cloud.md#cloud-relay-fr) | Tableau public pour les spectateurs à distance |
-| [Murs à DEL](docs/led-walls.md) | Piloter un mur à DEL depuis un Pi de téléviseur, et sa hauteur minimale *(en anglais)* |
+| [Murs à DEL](docs/led-walls.md) | Piloter un mur à DEL depuis un Pi de téléviseur, sa taille minimale, et le choix des panneaux *(en anglais)* |
 | [Dépannage](docs/troubleshooting.md#troubleshooting-fr) | `splouch.local` injoignable, navigateur bloqué en https, `apt` derrière un proxy |
 | [Développement](docs/development.md) | Flux de données, ajout d'un décodeur de console, ressources incluses *(en anglais)* |
 | [Contrat d'API](docs/api.md) | Contrat WebSocket + REST pour les clients natifs (TV / iOS / Android) *(en anglais)* |
